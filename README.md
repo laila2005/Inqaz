@@ -2,7 +2,9 @@
 
 > **إنقاذ** — AI-powered Emergency Detection, Triage & Dispatch Platform
 
-An end-to-end emergency response system that uses computer vision and artificial intelligence to detect accidents, classify disaster scenes, and automatically dispatch the appropriate emergency services in real time.
+An end-to-end emergency response system that uses computer vision to detect
+accidents and disasters from mobile camera footage, classify scene severity,
+and automatically dispatch the appropriate emergency services in real time.
 
 ---
 
@@ -10,13 +12,13 @@ An end-to-end emergency response system that uses computer vision and artificial
 
 ```
 ┌─────────────────────┐       HTTP/JSON        ┌──────────────────────────┐
-│   Flutter Mobile    │ ──────────────────────> │   FastAPI Backend        │
-│   (iOS / Android)   │ <────── Results ──────  │   (Python · CPU/GPU)     │
+│   Flutter Mobile    │ ─────────────────────> │   FastAPI Backend        │
+│   (iOS / Android)   │ <──── Results ──────   │   (Python · CPU/GPU)     │
 │                     │                         │                          │
 │  · Camera capture   │                         │  InqazSceneNet (ResNet)  │
 │  · GPS location     │                         │  InqazPoseNet  (ResNet)  │
 │  · Live severity    │                         │  Frame buffer + dispatch │
-│  · Dispatch alerts  │                         │  MOI integration         │
+│  · Dispatch alerts  │                         │  SQLite event log        │
 └─────────────────────┘                         └──────────────────────────┘
                                                           │
                                                  ┌────────┴────────┐
@@ -25,44 +27,50 @@ An end-to-end emergency response system that uses computer vision and artificial
                                                  └─────────────────┘
 ```
 
+---
+
 ## Project Structure
 
 ```
 Inqaz/
-├── backend/                # Python FastAPI server
-│   ├── api/
-│   │   └── main.py         # REST API endpoints
+├── backend/                    # Python FastAPI server
+│   ├── api/main.py             # REST API endpoints
 │   ├── core/
-│   │   ├── scene_ai.py     # InqazSceneNet — disaster scene classifier
-│   │   ├── injury_mode.py  # InqazPoseNet — human pose estimator
-│   │   ├── crash_mode.py   # OpenCV motion analysis (driver mode)
-│   │   ├── frame_buffer.py # Multi-frame temporal validation
-│   │   ├── analyzer.py     # Severity score computation
-│   │   └── database.py     # Event logging
-│   ├── dashboard/          # Command center web UI
-│   ├── moi_integration/    # Ministry of Interior alert system
-│   ├── models/             # Trained model checkpoints (not in Git)
+│   │   ├── scene_ai.py         # InqazSceneNet — disaster scene classifier
+│   │   ├── injury_mode.py      # InqazPoseNet  — human pose estimator
+│   │   ├── crash_mode.py       # OpenCV motion analysis (driver/crash mode)
+│   │   ├── frame_buffer.py     # Multi-frame temporal validation
+│   │   ├── analyzer.py         # Severity score computation
+│   │   └── database.py         # SQLite event logging
+│   ├── dashboard/              # Operator command center (HTML/CSS/JS)
+│   ├── moi_integration/        # Ministry of Interior alert stubs
+│   ├── models/                 # Trained .pth checkpoints (NOT in Git)
 │   └── requirements.txt
 │
-├── mobile_app/             # Flutter application
-│   ├── lib/
-│   │   ├── screens/        # App screens
-│   │   ├── widgets/        # UI components
-│   │   ├── services/       # API & location services
-│   │   └── models/         # Data models
-│   └── pubspec.yaml
+├── mobile_app/                 # Flutter application (iOS + Android)
+│   └── lib/
+│       ├── screens/            # App screens
+│       ├── widgets/            # Reusable UI components
+│       ├── services/           # API, GPS, camera services
+│       └── models/             # Dart data models
 │
-├── scripts/                # Training & utility scripts
-│   ├── download_aider.py   # Download AIDER disaster dataset
-│   ├── download_c2a.py     # Download C2A human pose dataset
-│   ├── train_scene_net.py  # Train InqazSceneNet (ResNet-34)
-│   ├── train_pose_net.py   # Train InqazPoseNet (ResNet-34)
-│   ├── evaluate_models.py  # Evaluate trained models
-│   ├── seed_dashboard.py   # Seed dashboard with sample data
-│   └── test_ai.py          # Post-training smoke test
+├── scripts/                    # Training & utility scripts
+│   ├── download_aider.py             # Download AIDER disaster dataset
+│   ├── download_posture_dataset.py   # Download Silhouettes posture dataset
+│   ├── train_scene_net.py            # Train InqazSceneNet
+│   ├── train_pose_net.py             # Train InqazPoseNet
+│   ├── evaluate_models.py            # Validate trained models
+│   ├── seed_dashboard.py             # Seed dashboard with test data
+│   └── test_ai.py                    # End-to-end API smoke test
 │
-└── data/                   # Datasets (not in Git — too large)
+├── data/                       # Datasets — NOT committed to Git
+│
+└── docs/
+    ├── DATASETS.md             # Dataset rationale and reproduction guide
+    └── DEVELOPER.md            # Full developer onboarding guide
 ```
+
+---
 
 ## Quick Start
 
@@ -71,19 +79,26 @@ Inqaz/
 pip install -r backend/requirements.txt
 ```
 
-### 2. Train AI Models (one-time setup)
+### 2. Train AI Models (one-time setup, ~45–90 min on CPU)
+
+> The model checkpoint files are NOT in Git. You must run training once.
+
 ```bash
-# Download datasets
+# Step 1 — Download datasets
 python scripts/download_aider.py
-python scripts/download_c2a.py
+python scripts/download_posture_dataset.py   # requires Kaggle API token
 
-# Train
+# Step 2 — Train
 python scripts/train_scene_net.py
-python scripts/train_pose_net.py
+python scripts/train_pose_net.py --data-dir data/posture
 
-# Evaluate
+# Step 3 — Evaluate (should see SceneNet ~94%, PoseNet ~88%)
 python scripts/evaluate_models.py
 ```
+
+**Kaggle token setup** (for posture dataset):
+1. Go to https://www.kaggle.com/settings → API → "Create New Token"
+2. Save `kaggle.json` to `C:\Users\<you>\.kaggle\kaggle.json`
 
 ### 3. Run the Backend
 ```bash
@@ -97,23 +112,28 @@ cd mobile_app
 flutter pub get
 flutter run
 ```
-> Set the server IP in `lib/services/api_service.dart` to your machine's local IP.
+> Set your machine's local IP in `lib/services/api_service.dart`.
 
 ---
 
 ## AI Models
 
-| Model | Architecture | Dataset | Task | Target Acc |
-|---|---|---|---|---|
-| InqazSceneNet | ResNet-34 | AIDER v1 | Disaster scene classification | ≥85% |
-| InqazPoseNet | ResNet-34 | C2A | Human pose estimation | ≥80% |
+Both models are **ResNet-34** backbones (via `timm`) fine-tuned on domain-specific datasets.
+All inference runs server-side. The Flutter app only sends JPEG frames and receives JSON.
 
-**Scene Classes:** `fire` · `flood` · `collapsed_building` · `traffic_accident` · `normal`
+| Model | Dataset | Task | Val Accuracy |
+|---|---|---|---|
+| **InqazSceneNet** | AIDER (Hugging Face) | Disaster scene classification | **94.3%** |
+| **InqazPoseNet** | Silhouettes for Human Posture (Kaggle) | Human pose estimation | **88.4%** |
 
-**Pose Classes:** `lying` (CRITICAL) · `bent` (MEDIUM) · `sitting` (LOW) · `standing` (SAFE)
+**Scene Classes:**
+`fire` (SEVERE) · `collapsed_building` (SEVERE) · `traffic_accident` (MEDIUM) · `flood` (MEDIUM) · `normal` (MILD)
 
-> Model `.pth` checkpoint files are **not** committed to Git due to file size.
-> Run the training scripts above to generate them locally.
+**Pose Classes:**
+`lying` (CRITICAL) · `bent` (MEDIUM) · `kneeling` (LOW) · `sitting` (LOW) · `upright` (SAFE)
+
+> See `docs/DATASETS.md` for full dataset rationale and `docs/DEVELOPER.md` for
+> API reference, architecture details, and development setup.
 
 ---
 
@@ -129,10 +149,11 @@ flutter run
 
 ## Tech Stack
 
-- **AI/ML:** PyTorch · timm (ResNet-34) · OpenCV
-- **Backend:** FastAPI · Python 3.11+
+- **AI/ML:** PyTorch 2.x · timm (ResNet-34) · OpenCV
+- **Backend:** FastAPI · Uvicorn · Python 3.11+
+- **Database:** SQLite
 - **Mobile:** Flutter 3.x · Dart
-- **Dashboard:** HTML · CSS · JavaScript
+- **Dashboard:** HTML · CSS · Vanilla JavaScript
 
 ---
 

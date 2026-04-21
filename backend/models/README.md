@@ -1,36 +1,47 @@
 # backend/models/
 
 This directory stores the trained model checkpoints for Inqaz.
+These files are **excluded from Git** (see `.gitignore`) due to size (~85 MB each).
 
-| File                      | Model           | Architecture      | Dataset | Size    |
-|---------------------------|-----------------|-------------------|---------|---------|
-| `scene_net.pth`           | InqazSceneNet   | EfficientNet-B0   | AIDER   | ~20 MB  |
-| `scene_net_labels.json`   | SceneNet labels | —                 | AIDER   | < 1 KB  |
-| `scene_net_curves.png`    | Training plot   | —                 | —       | —       |
-| `pose_net.pth`            | InqazPoseNet    | MobileNetV3-Small | C2A     | ~6 MB   |
-| `pose_net_labels.json`    | PoseNet labels  | —                 | C2A     | < 1 KB  |
-| `pose_net_curves.png`     | Training plot   | —                 | —       | —       |
+## Files
 
-## How to Generate These Files
+| File | Model | Architecture | Dataset | Val Accuracy |
+|---|---|---|---|---|
+| `scene_net.pth` | InqazSceneNet | ResNet-34 | AIDER | **94.3%** |
+| `scene_net_labels.json` | SceneNet class labels | — | — | — |
+| `scene_net_curves.png` | Training loss/acc plot | — | — | — |
+| `scene_net_confusion.png` | Confusion matrix | — | — | — |
+| `pose_net.pth` | InqazPoseNet | ResNet-34 | Silhouettes for Human Posture | **88.4%** |
+| `pose_net_labels.json` | PoseNet class labels | — | — | — |
+| `pose_net_curves.png` | Training loss/acc plot | — | — | — |
+| `pose_net_confusion.png` | Confusion matrix | — | — | — |
 
-Run the training scripts **in order**:
+## How to Regenerate
+
+Run the training pipeline from the repository root **in this exact order**:
 
 ```bash
-# Step 1 — Download datasets
+# 1. Download datasets  (AIDER is free; posture requires Kaggle token)
 python scripts/download_aider.py
-python scripts/download_c2a.py
+python scripts/download_posture_dataset.py
 
-# Step 2 — Train models
+# 2. Train
 python scripts/train_scene_net.py
-python scripts/train_pose_net.py
+python scripts/train_pose_net.py --data-dir data/posture
 
-# Step 3 — Evaluate
+# 3. Evaluate — prints accuracy and saves confusion matrix PNGs here
 python scripts/evaluate_models.py
 ```
 
+Full instructions in `docs/DEVELOPER.md`.
+
 ## Notes
 
-- `.pth` files are **not** committed to Git (they are in `.gitignore`).
-- Training must be run once before starting the FastAPI server.
-- The server (`backend/api/main.py`) will raise `FileNotFoundError` with a
-  helpful message if `scene_net.pth` or `pose_net.pth` are missing.
+- The backend (`backend/api/main.py`) raises `FileNotFoundError` with a clear
+  message if either `.pth` file is missing — training must be run before starting
+  the server.
+- Both models use the **ResNet-34** architecture loaded via `timm`. The architecture
+  string is stored inside each checkpoint under the `architecture` key.
+- The `InqazPoseNet` was trained on the **Silhouettes for Human Posture Recognition**
+  dataset (Kaggle: `mexwell/silhouettes-for-human-posture-recognition`), **not** the
+  C2A dataset. C2A was evaluated and rejected — see `docs/DATASETS.md` for details.
