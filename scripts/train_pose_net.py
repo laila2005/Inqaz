@@ -193,7 +193,7 @@ def main():
 
     if not DATA_DIR.exists() or not (DATA_DIR / "train").exists():
         raise SystemExit(
-            f"\n[PoseNet] ❌ Dataset not found at {DATA_DIR}\n"
+            f"\n[PoseNet] Dataset not found at {DATA_DIR}\n"
             "  Run:  python scripts/download_c2a.py  first."
         )
 
@@ -252,7 +252,7 @@ def main():
 
         scheduler.step(val_acc)
 
-        marker = " ✓ BEST" if val_acc > best_val_acc else ""
+        marker = " ** BEST" if val_acc > best_val_acc else ""
         print(
             f"  Epoch {epoch:>2}/{args.epochs} | "
             f"Train Loss={train_loss:.4f} Acc={train_acc:.1f}% | "
@@ -271,7 +271,7 @@ def main():
                 "architecture": "resnet34",
             }, best_checkpoint)
 
-    print(f"\n[PoseNet] ✅ Training complete. Best Val Accuracy: {best_val_acc:.1f}%")
+    print(f"\n[PoseNet] Training complete. Best Val Accuracy: {best_val_acc:.1f}%")
     print(f"[PoseNet] Checkpoint saved: {best_checkpoint}")
 
     labels_path = MODELS_DIR / "pose_net_labels.json"
@@ -282,8 +282,9 @@ def main():
             "urgency_map": {
                 "lying":    "CRITICAL",
                 "bent":     "MEDIUM",
+                "kneeling": "LOW",
                 "sitting":  "LOW",
-                "standing": "SAFE",
+                "upright":  "SAFE",
             }
         }, f, indent=2)
     print(f"[PoseNet] Labels saved: {labels_path}")
@@ -291,7 +292,7 @@ def main():
     save_training_curves(history, MODELS_DIR / "pose_net_curves.png")
 
     if best_val_acc < 80.0:
-        print(f"\n[PoseNet] ⚠ Val accuracy {best_val_acc:.1f}% is below 80% target.")
+        print(f"\n[PoseNet] WARNING: Val accuracy {best_val_acc:.1f}% is below 80% target.")
         print("[PoseNet] Consider: more epochs, or checking class balance.")
 
 

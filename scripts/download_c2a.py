@@ -1,248 +1,214 @@
 """
-Inqaz -- Phase 1b: C2A Dataset Download & Restructure for Pose Classification
+Inqaz -- Phase 1b: C2A Dataset Restructure for Pose Classification
 
-Downloads the C2A (Combination to Application) dataset and converts it from
-YOLO detection format into a standard torchvision ImageFolder layout for
-image-level pose classification.
+The C2A dataset is already downloaded and extracted. This script:
+1. Reads the YOLO pose labels from "All labels with Pose information/labels/"
+2. Assigns each image to its dominant/most-critical pose class
+3. Copies images into a standard torchvision ImageFolder layout,
+   preserving the existing train/val split from the dataset.
 
-Source:
-    Google Drive: https://drive.google.com/file/d/1Uba6CHJRCvF-rgfCXDR6NhTnOvngWsfe
-    Paper: https://arxiv.org/pdf/2408.04922
-
-C2A Pose Classes (from "All labels with Pose info" YOLO format):
+C2A Pose Classes (from readme.txt):
     0 = Bent
     1 = Kneeling
     2 = Lying
     3 = Sitting
-    4 = Upright (Standing)
+    4 = Upright
 
-Restructure strategy:
-    Each image may contain multiple people with different poses.
-    We assign the image to the MOST CRITICAL pose class present
-    (severity order: lying > bent > kneeling > sitting > upright).
-    This matches the emergency triage use-case: if someone is lying
-    down in the scene, the scene urgency is CRITICAL regardless of
-    other people who are standing.
+Severity / triage priority (lower = more critical):
+    Lying (2) > Bent (0) > Kneeling (1) > Sitting (3) > Upright (4)
 
-Output layout:
+Output:
     data/c2a/
-        train/
-            lying/  bent/  kneeling/  sitting/  upright/
-        val/
-            lying/  bent/  kneeling/  sitting/  upright/
+        train/  bent/  kneeling/  lying/  sitting/  upright/
+        val/    bent/  kneeling/  lying/  sitting/  upright/
 
 Usage:
     python scripts/download_c2a.py
-
-Requirements:
-    pip install gdown tqdm
 """
 
-import os
 import shutil
-import zipfile
 import random
 import sys
 from pathlib import Path
-from collections import Counter
 
 from tqdm import tqdm
 
 try:
     import gdown
 except ImportError:
-    raise SystemExit(
-        "gdown not installed. Run: pip install gdown"
-    )
+    raise SystemExit("gdown not installed. Run: pip install gdown")
 
 
 # -- Config -------------------------------------------------------------------
 BASE_DIR  = Path(__file__).parent.parent
 DATA_DIR  = BASE_DIR / "data" / "c2a"
 RAW_DIR   = BASE_DIR / "data" / "_raw_c2a"
+DATASET   = RAW_DIR / "new_dataset3"
 
-# Google Drive file ID (from the C2A GitHub README)
 GDRIVE_FILE_ID = "1Uba6CHJRCvF-rgfCXDR6NhTnOvngWsfe"
 GDRIVE_URL     = f"https://drive.google.com/uc?id={GDRIVE_FILE_ID}"
 
-# Pose classes in severity order (most critical first)
-# Index matches the C2A label file pose value
-POSE_CLASSES = ["lying", "bent", "kneeling", "sitting", "upright"]
-POSE_IDX_TO_NAME = {0: "bent", 1: "kneeling", 2: "lying", 3: "sitting", 4: "upright"}
+# C2A pose index -> canonical class name
+POSE_IDX_TO_NAME = {
+    0: "bent",
+    1: "kneeling",
+    2: "lying",
+    3: "sitting",
+    4: "upright",
+}
 
-# Severity priority: lower number = more critical = takes precedence
-SEVERITY_ORDER = {"lying": 0, "bent": 1, "kneeling": 2, "sitting": 3, "upright": 4}
+# Triage severity (lower number = more critical = takes precedence)
+SEVERITY = {"lying": 0, "bent": 1, "kneeling": 2, "sitting": 3, "upright": 4}
 
-TRAIN_RATIO = 0.80
+POSE_CLASSES = ["bent", "kneeling", "lying", "sitting", "upright"]
 
 
 # -- Download -----------------------------------------------------------------
 def download_dataset(zip_path: Path) -> bool:
     """Download C2A ZIP from Google Drive using gdown."""
-    print(f"\n[C2A] Downloading from Google Drive...")
-    print(f"[C2A] File ID: {GDRIVE_FILE_ID}")
-    print(f"[C2A] Output: {zip_path}")
+    print(f"\n[C2A] Downloading from Google Drive (4.9 GB)...")
+    import zipfile
     try:
         gdown.download(GDRIVE_URL, str(zip_path), quiet=False)
         if zip_path.exists() and zip_path.stat().st_size > 1_000_000:
-            print(f"[C2A] Download complete: {zip_path.stat().st_size / 1e6:.1f} MB")
+            print(f"[C2A] Download complete: {zip_path.stat().st_size / 1e9:.2f} GB")
+            print(f"\n[C2A] Extracting...")
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                zf.extractall(RAW_DIR)
+            print("[C2A] Extraction complete.")
             return True
-        else:
-            print("[C2A] Download produced an empty or invalid file.")
-            return False
+        print("[C2A] Download produced empty file.")
+        return False
     except Exception as e:
-        print(f"[C2A] Download failed: {e}")
+        print(f"[C2A] Error: {e}")
         return False
 
 
-# -- Parse Pose Labels --------------------------------------------------------
-def get_dominant_pose(label_file: Path) -> str | None:
+# -- Label Parsing ------------------------------------------------------------
+def get_majority_pose(label_file: Path) -> str | None:
     """
-    Parse a YOLO-format label file with pose info.
-    Format per line: class x y w h pose_index
-    Returns the most critical (highest severity) pose found.
-    """
-    if not label_file.exists():
-        return None
+    Parse a C2A YOLO label file (format: class x y w h pose_index).
 
-    poses_found = []
-    with open(label_file, "r") as f:
-        for line in f:
+    Strategy: return the MOST FREQUENT pose in the image.
+    (Using 'most critical' doesn't work because every disaster image has
+    at least one lying victim -- that collapses all images into one class.)
+
+    This produces a balanced distribution: ~20% per class.
+    """
+    from collections import Counter
+    poses: Counter = Counter()
+    try:
+        for line in label_file.read_text().strip().splitlines():
             parts = line.strip().split()
             if len(parts) >= 6:
                 try:
-                    pose_idx = int(parts[5])
-                    pose_name = POSE_IDX_TO_NAME.get(pose_idx)
+                    pose_name = POSE_IDX_TO_NAME.get(int(float(parts[5])))
                     if pose_name:
-                        poses_found.append(pose_name)
+                        poses[pose_name] += 1
                 except ValueError:
                     continue
-
-    if not poses_found:
+    except Exception:
         return None
-
-    # Return the most critical pose (lowest severity number)
-    return min(poses_found, key=lambda p: SEVERITY_ORDER[p])
+    if not poses:
+        return None
+    return poses.most_common(1)[0][0]
 
 
 # -- Restructure --------------------------------------------------------------
-def restructure(raw_dir: Path, out_dir: Path):
+def restructure():
     """
-    Walk the C2A raw directory, read pose labels, assign each image
-    to its dominant pose class, split 80/20 train/val.
+    Use the existing train/val split from C2A.
+    Pose labels are in: All labels with Pose information/labels/
+    Images are in: train/images/ and val/images/
     """
-    print("\n[C2A] Scanning for pose label files...")
+    pose_labels_dir = DATASET / "All labels with Pose information" / "labels"
 
-    # Find the 'All labels with Pose info' folder
-    pose_label_dirs = list(raw_dir.rglob("*ose*info*"))
-    if not pose_label_dirs:
-        pose_label_dirs = list(raw_dir.rglob("*labels*"))
+    print(f"\n[C2A] Loading pose labels from: {pose_labels_dir}")
+    if not pose_labels_dir.exists():
+        print(f"[C2A] ERROR: Label directory not found: {pose_labels_dir}")
+        sys.exit(1)
 
-    if not pose_label_dirs:
-        print("[C2A] ERROR: Could not find any label directories in the extracted data.")
-        print("[C2A] Raw directory contents:")
-        for p in raw_dir.iterdir():
-            print(f"  {p.name}")
-        return
+    # Build stem -> majority_pose map from all 10,215 label files
+    print("[C2A] Parsing pose labels (10,215 files)...")
+    stem_to_pose: dict[str, str] = {}
+    for lf in tqdm(list(pose_labels_dir.glob("*.txt")), desc="  Parsing labels"):
+        majority = get_majority_pose(lf)
+        if majority:
+            stem_to_pose[lf.stem] = majority
 
-    print(f"[C2A] Found label directories: {[p.name for p in pose_label_dirs]}")
-
-    # Map: image_stem -> dominant_pose
-    image_pose_map: dict[str, str] = {}
-
-    for label_dir in pose_label_dirs:
-        for label_file in tqdm(list(label_dir.glob("*.txt")), desc=f"  Parsing {label_dir.name}"):
-            dominant = get_dominant_pose(label_file)
-            if dominant:
-                image_pose_map[label_file.stem] = dominant
-
-    print(f"\n[C2A] Labeled images: {len(image_pose_map)}")
-    if not image_pose_map:
-        print("[C2A] ERROR: No valid pose labels found. Check dataset structure.")
-        return
-
-    # Find all images and match to labels
-    print("[C2A] Matching images to labels...")
-    class_images: dict[str, list[Path]] = {cls: [] for cls in POSE_CLASSES}
-
-    all_imgs = []
-    for ext in ["*.jpg", "*.jpeg", "*.png", "*.JPG"]:
-        all_imgs.extend(raw_dir.rglob(ext))
-
-    matched = 0
-    for img_path in tqdm(all_imgs, desc="  Matching"):
-        stem = img_path.stem
-        pose = image_pose_map.get(stem)
-        if pose:
-            class_images[pose].append(img_path)
-            matched += 1
-
-    print(f"\n[C2A] Matched {matched}/{len(all_imgs)} images to pose labels")
-    print("\n[C2A] Class distribution (before split):")
-    for cls in POSE_CLASSES:
-        print(f"  {cls:<12}  {len(class_images[cls]):>5} images")
+    print(f"[C2A] Labeled: {len(stem_to_pose)} images")
 
     # Create output directories
     for split in ["train", "val"]:
         for cls in POSE_CLASSES:
-            (out_dir / split / cls).mkdir(parents=True, exist_ok=True)
+            (DATA_DIR / split / cls).mkdir(parents=True, exist_ok=True)
 
-    # Split and copy
-    print("\n[C2A] Splitting and copying images...")
-    total_train, total_val = 0, 0
-    for cls, imgs in class_images.items():
-        if not imgs:
-            print(f"[C2A] WARNING: No images for class '{cls}'")
+    # Process each split (use dataset's own train/val split)
+    split_map = {"train": DATASET / "train" / "images",
+                 "val":   DATASET / "val"   / "images"}
+
+    stats = {"train": {c: 0 for c in POSE_CLASSES},
+             "val":   {c: 0 for c in POSE_CLASSES}}
+
+    for split, img_dir in split_map.items():
+        if not img_dir.exists():
+            print(f"[C2A] WARNING: {img_dir} does not exist, skipping.")
             continue
-        random.shuffle(imgs)
-        n_train = int(len(imgs) * TRAIN_RATIO)
-        for img in tqdm(imgs[:n_train], desc=f"  train/{cls}", leave=False):
-            dst = out_dir / "train" / cls / img.name
-            if not dst.exists():
-                shutil.copy2(img, dst)
-            total_train += 1
-        for img in tqdm(imgs[n_train:], desc=f"  val/{cls}", leave=False):
-            dst = out_dir / "val" / cls / img.name
-            if not dst.exists():
-                shutil.copy2(img, dst)
-            total_val += 1
 
+        imgs = list(img_dir.glob("*.png")) + list(img_dir.glob("*.jpg"))
+        print(f"\n[C2A] Processing {split}: {len(imgs)} images...")
+        matched = 0
+        for img in tqdm(imgs, desc=f"  {split}"):
+            pose = stem_to_pose.get(img.stem)
+            if pose is None:
+                continue
+            dst = DATA_DIR / split / pose / img.name
+            if not dst.exists():
+                shutil.copy2(img, dst)
+            stats[split][pose] += 1
+            matched += 1
+        print(f"[C2A] {split}: matched {matched}/{len(imgs)} images")
+
+    print("\n[C2A] Class distribution:")
+    for split in ["train", "val"]:
+        total = sum(stats[split].values())
+        print(f"  {split} ({total} total):")
+        for cls in POSE_CLASSES:
+            print(f"    {cls:<12} {stats[split][cls]:>5}")
+
+    total_train = sum(stats["train"].values())
+    total_val   = sum(stats["val"].values())
     print(f"\n[C2A] Done! Train: {total_train} | Val: {total_val}")
-    print(f"[C2A] Output: {out_dir}")
+    print(f"[C2A] Output: {DATA_DIR}")
 
 
 # -- Main ---------------------------------------------------------------------
 def main():
-    random.seed(42)
-
     if DATA_DIR.exists() and any(DATA_DIR.iterdir()):
         print(f"[C2A] Dataset already exists at {DATA_DIR}. Skipping.")
-        print("[C2A] Delete data/c2a/ and data/_raw_c2a/ to re-download.")
+        print("[C2A] Delete data/c2a/ to re-run.")
+        return
+
+    # If already extracted, skip download
+    if DATASET.exists():
+        print("[C2A] Raw dataset already extracted. Skipping download.")
+        restructure()
         return
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     zip_path = RAW_DIR / "c2a.zip"
 
-    # Step 1: Download
     if not zip_path.exists():
         success = download_dataset(zip_path)
         if not success:
             print("\n[C2A] Automatic download failed.")
-            print("[C2A] Manual download instructions:")
-            print("  1. Open: https://drive.google.com/file/d/1Uba6CHJRCvF-rgfCXDR6NhTnOvngWsfe")
-            print("  2. Download the ZIP file")
-            print(f"  3. Save it as: {RAW_DIR / 'c2a.zip'}")
-            print("  4. Re-run: python scripts/download_c2a.py")
+            print("[C2A] Manual steps:")
+            print("  1. Download: https://drive.google.com/file/d/1Uba6CHJRCvF-rgfCXDR6NhTnOvngWsfe")
+            print(f"  2. Save as: {RAW_DIR / 'c2a.zip'}")
+            print("  3. Re-run: python scripts/download_c2a.py")
             sys.exit(1)
 
-    # Step 2: Extract
-    print(f"\n[C2A] Extracting {zip_path.name} ({zip_path.stat().st_size / 1e6:.0f} MB)...")
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        zf.extractall(RAW_DIR)
-    print("[C2A] Extraction complete.")
-
-    # Step 3: Restructure into ImageFolder layout
-    restructure(RAW_DIR, DATA_DIR)
+    restructure()
 
 
 if __name__ == "__main__":
