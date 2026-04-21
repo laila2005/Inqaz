@@ -37,10 +37,14 @@ CHECKPOINT  = MODELS_DIR / "pose_net.pth"
 IMG_SIZE = 224
 
 # ── Urgency & Score Map ───────────────────────────────────────────────────────
+# All 5 C2A pose classes -> urgency level
 URGENCY_MAP = {
-    "lying":    "CRITICAL",
-    "bent":     "MEDIUM",
-    "sitting":  "LOW",
+    "lying":    "CRITICAL",  # unconscious / severely injured
+    "bent":     "MEDIUM",    # crouching in pain
+    "kneeling": "LOW",       # down but likely conscious
+    "sitting":  "LOW",       # injured but aware
+    "upright":  "SAFE",      # standing, not distressed
+    # legacy aliases
     "standing": "SAFE",
 }
 

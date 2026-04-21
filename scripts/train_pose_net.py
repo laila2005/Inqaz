@@ -52,7 +52,8 @@ DATA_DIR   = BASE_DIR / "data" / "c2a"
 MODELS_DIR = BASE_DIR / "backend" / "models"
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
-CLASSES = ["lying", "standing", "sitting", "bent"]
+# C2A has 5 pose classes (alphabetical order as ImageFolder will see them)
+CLASSES = ["bent", "kneeling", "lying", "sitting", "upright"]
 IMG_SIZE = 224
 
 FREEZE_EPOCHS   = 2

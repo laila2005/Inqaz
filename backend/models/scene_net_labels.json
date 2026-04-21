@@ -1,0 +1,16 @@
+{
+  "classes": [
+    "fire",
+    "flood",
+    "collapsed_building",
+    "traffic_accident",
+    "normal"
+  ],
+  "class_to_idx": {
+    "fire": 0,
+    "flood": 1,
+    "collapsed_building": 2,
+    "traffic_accident": 3,
+    "normal": 4
+  }
+}
