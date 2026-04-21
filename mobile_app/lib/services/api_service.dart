@@ -1,0 +1,195 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../models/analysis_result.dart';
+import '../models/dispatch_report.dart';
+
+/// Full v2.0 API service for communicating with the CLIP-powered backend.
+class ApiService {
+  // Change this to your computer's local IP when testing on a physical device.
+  // Use 10.0.2.2 for Android emulator, or your WiFi IP for real phones.
+  static String serverIp = '192.168.100.107';
+  static int serverPort = 8000;
+
+  static String get _baseUrl => 'http://$serverIp:$serverPort';
+
+  /// Check if the AI server is online and ready.
+  static Future<Map<String, dynamic>?> checkStatus() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$_baseUrl/api/v1/status'))
+          .timeout(const Duration(seconds: 3));
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Fetch the Egyptian emergency numbers directory.
+  static Future<Map<String, dynamic>?> getEmergencyNumbers() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$_baseUrl/api/v1/emergency-numbers'))
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Analyze a single crash frame (Driver Mode).
+  /// Returns the analysis result and optional dispatch report.
+  static Future<ApiResponse> analyzeCrash(
+    String base64Image, {
+    double gpsLat = 30.0444,
+    double gpsLon = 31.2357,
+  }) async {
+    return _analyzeFrame('/api/v1/analyze/crash', base64Image, gpsLat, gpsLon);
+  }
+
+  /// Analyze a single injury photo (Bystander Mode).
+  static Future<ApiResponse> analyzeInjury(
+    String base64Image, {
+    double gpsLat = 30.0444,
+    double gpsLon = 31.2357,
+  }) async {
+    return _analyzeFrame('/api/v1/analyze/injury', base64Image, gpsLat, gpsLon);
+  }
+
+  /// Analyze a batch of crash frames for multi-frame validation.
+  static Future<ApiBatchResponse> analyzeCrashBatch(
+    List<String> base64Images, {
+    double gpsLat = 30.0444,
+    double gpsLon = 31.2357,
+  }) async {
+    return _analyzeBatch('/api/v1/analyze/crash/batch', base64Images, gpsLat, gpsLon);
+  }
+
+  /// Analyze a batch of injury photos.
+  static Future<ApiBatchResponse> analyzeInjuryBatch(
+    List<String> base64Images, {
+    double gpsLat = 30.0444,
+    double gpsLon = 31.2357,
+  }) async {
+    return _analyzeBatch('/api/v1/analyze/injury/batch', base64Images, gpsLat, gpsLon);
+  }
+
+  // ── Private Helpers ─────────────────────────────────────────────────
+
+  static Future<ApiResponse> _analyzeFrame(
+    String endpoint, String base64Image, double lat, double lon,
+  ) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl$endpoint'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'image_base64': base64Image,
+              'gps_lat': lat,
+              'gps_lon': lon,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final analysis = AnalysisResult.fromJson(
+          body['analysis'] as Map<String, dynamic>? ?? {},
+        );
+        DispatchReport? dispatch;
+        if (body['dispatch'] != null) {
+          dispatch = DispatchReport.fromJson(body['dispatch'] as Map<String, dynamic>);
+        }
+        return ApiResponse(analysis: analysis, dispatch: dispatch);
+      } else {
+        return ApiResponse(
+          analysis: AnalysisResult.empty(),
+          error: 'خطأ في الخادم: ${response.statusCode}',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(
+        analysis: AnalysisResult.empty(),
+        error: 'خطأ في الاتصال: $e',
+      );
+    }
+  }
+
+  static Future<ApiBatchResponse> _analyzeBatch(
+    String endpoint, List<String> images, double lat, double lon,
+  ) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl$endpoint'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'images_base64': images,
+              'gps_lat': lat,
+              'gps_lon': lon,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final finalAnalysis = AnalysisResult.fromJson(
+          body['final_analysis'] as Map<String, dynamic>? ?? {},
+        );
+        DispatchReport? dispatch;
+        if (body['dispatch'] != null) {
+          dispatch = DispatchReport.fromJson(body['dispatch'] as Map<String, dynamic>);
+        }
+        return ApiBatchResponse(
+          frameCount: (body['frame_count'] as num?)?.toInt() ?? 0,
+          finalAnalysis: finalAnalysis,
+          dispatch: dispatch,
+        );
+      } else {
+        return ApiBatchResponse(
+          frameCount: 0,
+          finalAnalysis: AnalysisResult.empty(),
+          error: 'خطأ في الخادم: ${response.statusCode}',
+        );
+      }
+    } catch (e) {
+      return ApiBatchResponse(
+        frameCount: 0,
+        finalAnalysis: AnalysisResult.empty(),
+        error: 'خطأ في الاتصال: $e',
+      );
+    }
+  }
+}
+
+/// Response wrapper for single-frame analysis.
+class ApiResponse {
+  final AnalysisResult analysis;
+  final DispatchReport? dispatch;
+  final String? error;
+
+  ApiResponse({required this.analysis, this.dispatch, this.error});
+
+  bool get hasError => error != null;
+  bool get hasDispatch => dispatch != null;
+}
+
+/// Response wrapper for batch analysis.
+class ApiBatchResponse {
+  final int frameCount;
+  final AnalysisResult finalAnalysis;
+  final DispatchReport? dispatch;
+  final String? error;
+
+  ApiBatchResponse({
+    required this.frameCount,
+    required this.finalAnalysis,
+    this.dispatch,
+    this.error,
+  });
+
+  bool get hasError => error != null;
+  bool get hasDispatch => dispatch != null;
+}

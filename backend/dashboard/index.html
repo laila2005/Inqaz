@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inqaz Command Center — Emergency Operations Dashboard</title>
+    <meta name="description" content="Real-time emergency incident monitoring and management for Egyptian emergency services.">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="/static/style.css">
+
+    <!-- Leaflet.js (Maps) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Chart.js (Analytics) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ── Login Overlay ─────────────────────────────────────────────────────── -->
+<div id="login-overlay" style="display: none; position: fixed; inset: 0; background: var(--bg-primary); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: var(--bg-card); padding: 40px; border-radius: var(--radius); border: 1px solid var(--border); width: 100%; max-width: 400px; box-shadow: var(--shadow);">
+        <div style="text-align: center; margin-bottom: 24px;">
+            <div class="logo" style="width: 48px; height: 48px; display: inline-flex; font-size: 24px; margin-bottom: 12px; border-radius: 12px;">I</div>
+            <h2 style="font-size: 20px;">Inqaz System Access</h2>
+            <p style="color: var(--text-secondary); font-size: 13px; margin-top: 4px;">Authorized Personnel Only</p>
+        </div>
+        <form id="login-form">
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase;">Username</label>
+                <input type="text" id="login-user" required style="width: 100%; padding: 10px; background: var(--bg-input); border: 1px solid var(--border); color: white; border-radius: var(--radius-sm); outline: none;">
+            </div>
+            <div style="margin-bottom: 24px;">
+                <label style="display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase;">Password</label>
+                <input type="password" id="login-pass" required style="width: 100%; padding: 10px; background: var(--bg-input); border: 1px solid var(--border); color: white; border-radius: var(--radius-sm); outline: none;">
+            </div>
+            <button type="submit" class="btn" style="width: 100%; padding: 12px; background: var(--accent); cursor: pointer; border: none; border-radius: var(--radius-sm); color: white; font-weight: 600;">Secure Login</button>
+            <div id="login-error" style="color: var(--severe); font-size: 13px; text-align: center; margin-top: 12px; display: none;"></div>
+        </form>
+    </div>
+</div>
+
+<!-- ── Toast Container ─────────────────────────────────────────────────── -->
+<div id="toast-container" class="toast-container"></div>
+
+<!-- ── Top Navigation Bar ──────────────────────────────────────────────── -->
+<header class="topbar">
+    <div class="topbar-brand">
+        <div class="logo">I</div>
+        <h1>Inqaz <span>Command Center</span></h1>
+    </div>
+    <div class="topbar-status">
+        <button class="lang-toggle" onclick="toggleLanguage()" id="lang-btn">عربي</button>
+        <div id="ws-indicator" class="ws-indicator disconnected">
+            <span class="ws-dot"></span> Connecting...
+        </div>
+    </div>
+</header>
+
+<!-- ── Tab Navigation ──────────────────────────────────────────────────── -->
+<nav class="tab-nav">
+    <button class="tab-btn active" data-tab="tab-incidents">Incidents</button>
+    <button class="tab-btn" data-tab="tab-map">Map</button>
+    <button class="tab-btn" data-tab="tab-analytics">Analytics</button>
+</nav>
+
+<!-- ── Main Content ────────────────────────────────────────────────────── -->
+<main class="main-content">
+
+    <!-- ── Incidents Tab ───────────────────────────────────────────────── -->
+    <div id="tab-incidents" class="tab-panel active">
+
+        <!-- Stats Overview -->
+        <div class="stats-row">
+            <div class="stat-card accent">
+                <div class="label">Total Incidents</div>
+                <div class="value" id="stat-total">0</div>
+            </div>
+            <div class="stat-card warning">
+                <div class="label">Pending</div>
+                <div class="value" id="stat-pending">0</div>
+                <div class="sub">Awaiting response</div>
+            </div>
+            <div class="stat-card info">
+                <div class="label">Responding</div>
+                <div class="value" id="stat-responding">0</div>
+                <div class="sub">Units en route</div>
+            </div>
+            <div class="stat-card success">
+                <div class="label">Resolved</div>
+                <div class="value" id="stat-resolved">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Avg Response Time</div>
+                <div class="value" id="stat-avg-response" style="font-size: 24px;">—</div>
+            </div>
+            <div class="stat-card success">
+                <div class="label">Resolution Rate</div>
+                <div class="value" id="stat-resolution-rate">0%</div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="filter-bar">
+            <select id="filter-status">
+                <option value="">All Status</option>
+                <option value="PENDING">Pending</option>
+                <option value="RESPONDING">Responding</option>
+                <option value="RESOLVED">Resolved</option>
+                <option value="DISMISSED">Dismissed</option>
+            </select>
+            <select id="filter-type">
+                <option value="">All Types</option>
+                <option value="SEVERE_CRASH">Severe Crash</option>
+                <option value="MODERATE_CRASH">Moderate Crash</option>
+                <option value="MILD_CRASH">Mild Crash</option>
+                <option value="VEHICLE_FIRE">Vehicle Fire</option>
+                <option value="SEVERE_INJURY">Severe Injury</option>
+                <option value="MILD_INJURY">Mild Injury</option>
+            </select>
+            <button class="btn" onclick="loadIncidents()">Filter</button>
+        </div>
+
+        <!-- Incidents Table -->
+        <table class="incidents-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Time</th>
+                    <th>Type</th>
+                    <th>Severity</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Response</th>
+                </tr>
+            </thead>
+            <tbody id="incidents-tbody">
+                <tr><td colspan="7">
+                    <div class="empty-state">
+                        <div class="icon">📡</div>
+                        <h3>No incidents yet</h3>
+                        <p>Incidents will appear here when the Inqaz AI detects emergencies</p>
+                    </div>
+                </td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ── Map Tab ─────────────────────────────────────────────────────── -->
+    <div id="tab-map" class="tab-panel">
+        <div id="incident-map" style="width: 100%; height: calc(100vh - 180px); border-radius: 12px; border: 1px solid var(--border);"></div>
+    </div>
+
+    <!-- ── Analytics Tab ───────────────────────────────────────────────── -->
+    <div id="tab-analytics" class="tab-panel">
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 16px;">
+            <button class="btn" onclick="exportCSV()" style="background: var(--success); color: white; border: none; padding: 8px 16px; border-radius: var(--radius-sm); cursor: pointer; font-weight: 600;">Export Shift Summary (CSV)</button>
+        </div>
+        <div class="stats-row">
+            <div class="stat-card accent">
+                <div class="label">Total Incidents</div>
+                <div class="value" id="stat-total">0</div>
+            </div>
+            <div class="stat-card warning">
+                <div class="label">Pending</div>
+                <div class="value" id="stat-pending">0</div>
+            </div>
+            <div class="stat-card success">
+                <div class="label">Resolved</div>
+                <div class="value" id="stat-resolved">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Avg Response</div>
+                <div class="value" id="stat-avg-response" style="font-size: 24px;">—</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3>Incident Types</h3>
+                <canvas id="chart-type"></canvas>
+            </div>
+            <div class="chart-card">
+                <h3>Daily Trend (Last 7 Days)</h3>
+                <canvas id="chart-trend"></canvas>
+            </div>
+        </div>
+    </div>
+
+</main>
+
+<!-- ── Incident Detail Modal ───────────────────────────────────────────── -->
+<div id="modal-overlay" class="modal-overlay" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="modal-title">Incident Details</h2>
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body" id="modal-body">
+            <!-- Populated dynamically by app.js -->
+        </div>
+    </div>
+</div>
+
+<!-- Dashboard Logic -->
+<script src="/static/app.js"></script>
+
+</body>
+</html>
