@@ -106,7 +106,10 @@ def evaluate_model(model_key: str, device: torch.device):
         cm_out          = MODELS_DIR / "scene_net_confusion.png"
     else:
         checkpoint_path = MODELS_DIR / "pose_net.pth"
-        data_dir        = BASE_DIR / "data" / "c2a" / "val"
+        # Try posture dataset first (new), fall back to c2a (old)
+        data_dir_posture = BASE_DIR / "data" / "posture" / "val"
+        data_dir_c2a     = BASE_DIR / "data" / "c2a" / "val"
+        data_dir         = data_dir_posture if data_dir_posture.exists() else data_dir_c2a
         architecture    = "resnet34"
         cm_title        = "InqazPoseNet"
         cm_out          = MODELS_DIR / "pose_net_confusion.png"
@@ -120,7 +123,7 @@ def evaluate_model(model_key: str, device: torch.device):
 
     # Load checkpoint
     if not checkpoint_path.exists():
-        print(f"  ❌ Checkpoint not found: {checkpoint_path}")
+        print(f"  [FAIL] Checkpoint not found: {checkpoint_path}")
         print(f"  Run: python scripts/train_{model_key}_net.py")
         return
 
@@ -139,7 +142,7 @@ def evaluate_model(model_key: str, device: torch.device):
 
     # Dataset
     if not data_dir.exists():
-        print(f"  ❌ Validation data not found: {data_dir}")
+        print(f"  [FAIL] Validation data not found: {data_dir}")
         return
 
     val_ds = datasets.ImageFolder(data_dir, transform=VAL_TRANSFORM)
@@ -154,7 +157,7 @@ def evaluate_model(model_key: str, device: torch.device):
     passed = accuracy >= target_acc
 
     print(f"\n  Overall Accuracy: {accuracy:.1f}%  (target: {target_acc:.0f}%)")
-    print(f"  Result: {'✅ PASSED' if passed else '❌ BELOW TARGET'}")
+    print(f"  Result: {'PASSED' if passed else 'BELOW TARGET'}")
 
     # Per-class report
     print(f"\n  Classification Report:")
@@ -202,16 +205,16 @@ def main():
     all_passed = True
     for key, res in results.items():
         label = "InqazSceneNet" if key == "scene" else "InqazPoseNet"
-        status = "✅ PASSED" if res["passed"] else "❌ BELOW TARGET"
+        status = "PASSED" if res["passed"] else "BELOW TARGET"
         print(f"  {label:<20} Acc={res['accuracy']:.1f}%  {status}")
         if not res["passed"]:
             all_passed = False
 
     if all_passed and results:
-        print(f"\n  ✅ All models passed! Ready to integrate into backend.")
-        print("  Next step: update scene_ai.py and injury_mode.py")
+        print("\n  [OK] All models passed! Ready to integrate into backend.")
+        print("  Next step: python scripts/test_ai.py")
     elif results:
-        print(f"\n  ⚠ Some models did not meet accuracy targets.")
+        print("\n  [WARN] Some models did not meet accuracy targets.")
         print("  Consider training longer or adjusting class weights.")
 
 

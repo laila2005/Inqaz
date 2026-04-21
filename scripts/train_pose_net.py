@@ -1,29 +1,31 @@
 """
-Inqaz — Phase 2b: Train InqazPoseNet (C2A Human Pose Classifier)
+Inqaz — Phase 2b: Train InqazPoseNet (Human Pose Classifier)
 
-Architecture : ResNet-34 (pretrained ImageNet) with a 4-class head (~35 MB)
-Dataset      : C2A — run download_c2a.py first
+Architecture : ResNet-34 (pretrained ImageNet) with a 5-class head (~85 MB)
+Dataset      : Silhouettes for Human Posture Recognition
+               Run: python scripts/download_posture_dataset.py  first
 Output       : backend/models/pose_net.pth  (best validation accuracy checkpoint)
                backend/models/pose_net_labels.json
 
 ResNet-34 chosen for CPU training:
     - 4x faster than ResNet-50 on CPU (~45 min vs 3+ hrs)
-    - Poses in C2A have strong visual signals (body orientation)
-      that ResNet-34 captures just as well as ResNet-50
+    - Pose classes have strong visual signals (body orientation)
+      that ResNet-34 captures well
 
 Training strategy:
     Epochs 1–3  → Freeze backbone. Warm up the classifier head.
     Epochs 4–10 → Unfreeze all. Full fine-tuning.
 
 Pose classes (mapped to urgency in the backend):
-    0 = lying     → CRITICAL urgency (person is down, possibly unconscious)
-    1 = standing  → SAFE    urgency (not distressed)
-    2 = sitting   → LOW     urgency (possibly injured but conscious)
-    3 = bent      → MEDIUM  urgency (pain response, crouching injury)
+    0 = bent      → MEDIUM   urgency (pain response, crouching injury)
+    1 = kneeling  → LOW      urgency (down but likely conscious)
+    2 = lying     → CRITICAL urgency (person is down, possibly unconscious)
+    3 = sitting   → LOW      urgency (possibly injured but conscious)
+    4 = upright   → SAFE     urgency (not distressed)
 
 Usage:
     python scripts/train_pose_net.py
-    python scripts/train_pose_net.py --epochs 12 --batch-size 16 --device cuda
+    python scripts/train_pose_net.py --data-dir data/posture --epochs 12 --batch-size 16 --device cuda
 """
 
 import argparse
@@ -48,7 +50,7 @@ except ImportError:
 
 # ── Config ────────────────────────────────────────────────────────────────────
 BASE_DIR   = Path(__file__).parent.parent
-DATA_DIR   = BASE_DIR / "data" / "c2a"
+DATA_DIR   = BASE_DIR / "data" / "posture"   # use --data-dir to override
 MODELS_DIR = BASE_DIR / "backend" / "models"
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -177,11 +179,15 @@ def save_training_curves(history: dict, out_path: Path):
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 def main():
-    parser = argparse.ArgumentParser(description="Train InqazPoseNet on C2A")
-    parser.add_argument("--epochs",     type=int, default=DEFAULT_EPOCHS)
-    parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH)
-    parser.add_argument("--device",     type=str, default="auto")
+    parser = argparse.ArgumentParser(description="Train InqazPoseNet on posture dataset")
+    parser.add_argument("--epochs",     type=int,  default=DEFAULT_EPOCHS)
+    parser.add_argument("--batch-size", type=int,  default=DEFAULT_BATCH)
+    parser.add_argument("--device",     type=str,  default="auto")
+    parser.add_argument("--data-dir",   type=Path, default=DATA_DIR,
+                        help="Root of the posture dataset (must contain train/ and val/ sub-dirs)")
     args = parser.parse_args()
+
+    data_dir = args.data_dir
 
     if args.device == "auto":
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -191,16 +197,16 @@ def main():
     if device.type == "cuda":
         print(f"[PoseNet] GPU: {torch.cuda.get_device_name(0)}")
 
-    if not DATA_DIR.exists() or not (DATA_DIR / "train").exists():
+    if not data_dir.exists() or not (data_dir / "train").exists():
         raise SystemExit(
-            f"\n[PoseNet] Dataset not found at {DATA_DIR}\n"
-            "  Run:  python scripts/download_c2a.py  first."
+            f"\n[PoseNet] Dataset not found at {data_dir}\n"
+            "  Run:  python scripts/download_posture_dataset.py  first."
         )
 
     # Data loaders
     train_tf, val_tf = get_transforms()
-    train_ds = datasets.ImageFolder(DATA_DIR / "train", transform=train_tf)
-    val_ds   = datasets.ImageFolder(DATA_DIR / "val",   transform=val_tf)
+    train_ds = datasets.ImageFolder(data_dir / "train", transform=train_tf)
+    val_ds   = datasets.ImageFolder(data_dir / "val",   transform=val_tf)
 
     print(f"\n[PoseNet] Train: {len(train_ds)} images | Val: {len(val_ds)} images")
     print(f"[PoseNet] Classes detected: {train_ds.classes}")
@@ -211,9 +217,10 @@ def main():
     val_loader   = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False,
                               num_workers=0, pin_memory=False)
 
-    # Model
-    model = build_model(num_classes=len(CLASSES)).to(device)
-    print(f"\n[PoseNet] Model: ResNet-34 | Classes: {len(CLASSES)}")
+    # Model — use actual detected classes from dataset (not hardcoded CLASSES)
+    detected_classes = train_ds.classes
+    model = build_model(num_classes=len(detected_classes)).to(device)
+    print(f"\n[PoseNet] Model: ResNet-34 | Classes: {len(detected_classes)}")
     total_params = sum(p.numel() for p in model.parameters()) / 1e6
     print(f"[PoseNet] Parameters: {total_params:.1f}M")
 
@@ -266,7 +273,7 @@ def main():
                 "epoch": epoch,
                 "model_state_dict": model.state_dict(),
                 "val_accuracy": val_acc,
-                "classes": CLASSES,
+                "classes": detected_classes,
                 "img_size": IMG_SIZE,
                 "architecture": "resnet34",
             }, best_checkpoint)
@@ -277,8 +284,8 @@ def main():
     labels_path = MODELS_DIR / "pose_net_labels.json"
     with open(labels_path, "w") as f:
         json.dump({
-            "classes": CLASSES,
-            "class_to_idx": {c: i for i, c in enumerate(CLASSES)},
+            "classes": detected_classes,
+            "class_to_idx": {c: i for i, c in enumerate(detected_classes)},
             "urgency_map": {
                 "lying":    "CRITICAL",
                 "bent":     "MEDIUM",

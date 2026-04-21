@@ -1,0 +1,23 @@
+{
+  "classes": [
+    "bent",
+    "kneeling",
+    "lying",
+    "sitting",
+    "upright"
+  ],
+  "class_to_idx": {
+    "bent": 0,
+    "kneeling": 1,
+    "lying": 2,
+    "sitting": 3,
+    "upright": 4
+  },
+  "urgency_map": {
+    "lying": "CRITICAL",
+    "bent": "MEDIUM",
+    "kneeling": "LOW",
+    "sitting": "LOW",
+    "upright": "SAFE"
+  }
+}
