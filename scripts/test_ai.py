@@ -1,12 +1,17 @@
 """
 Inqaz -- Post-Training Smoke Test
 
-Sends synthetic and real test images to the trained InqazSceneNet model
-to verify the backend inference pipeline works end-to-end.
+Verifies the inference pipeline end-to-end using REAL validation images
+from the trained datasets — not synthetic colored blobs.
 
-Run AFTER completing training:
+Tests:
+  1. SceneNet: one real image per AIDER class (fire/flood/crash/collapsed/normal)
+  2. PoseNet:  one real lying + one real upright image from the Silhouettes dataset
+  3. Frame buffer: multi-frame confirmation logic
+
+Run AFTER training is complete:
     python scripts/train_scene_net.py
-    python scripts/train_pose_net.py
+    python scripts/train_pose_net.py --data-dir data/posture
 
 Usage:
     python scripts/test_ai.py
@@ -18,69 +23,114 @@ import os
 import argparse
 import io
 import time
+import random
+from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import cv2
-import numpy as np
 
 from backend.core.scene_ai import SceneUnderstanding
 from backend.core.injury_mode import InjuryDetector
 from backend.core.frame_buffer import FrameBuffer
 
+BASE_DIR    = Path(__file__).parent.parent
+AIDER_VAL   = BASE_DIR / "data" / "aider" / "val"
+POSTURE_VAL = BASE_DIR / "data" / "posture" / "val"
+TEST_IMGS   = BASE_DIR / "TestImages"
 
-# ── Synthetic Test Images ─────────────────────────────────────────────────────
-def make_test_images() -> dict:
-    """Generate simple synthetic images for smoke testing the inference pipeline."""
+SCENE_CLASSES = ["fire", "flood", "traffic_accident", "collapsed_building", "normal"]
+POSE_CLASSES  = ["lying", "upright", "sitting", "bent"]
+
+RANDOM_SEED = 42
+
+
+# ── Load real images from val sets ────────────────────────────────────────────
+def load_scene_test_images() -> dict:
+    """Pick one random real image per AIDER class from the validation set."""
     imgs = {}
+    random.seed(RANDOM_SEED)
 
-    # Bright orange fire-like image
-    fire = np.zeros((480, 640, 3), dtype=np.uint8)
-    cv2.circle(fire, (320, 300), 150, (0, 80, 220), -1)
-    cv2.circle(fire, (320, 260), 100, (0, 140, 255), -1)
-    cv2.ellipse(fire, (320, 100), (200, 80), 0, 0, 360, (50, 50, 50), -1)
-    imgs["synthetic_fire"] = fire
+    if not AIDER_VAL.exists():
+        print(f"  [WARN] AIDER val set not found at {AIDER_VAL}")
+        print("  Run: python scripts/download_aider.py  to rebuild it.")
+        return imgs
 
-    # Wrecked-looking gray shapes
-    crash = np.ones((480, 640, 3), dtype=np.uint8) * 50
-    cv2.fillPoly(crash, [np.array([[100,200],[280,160],[320,280],[180,310]], np.int32)], (160, 160, 160))
-    cv2.fillPoly(crash, [np.array([[360,190],[520,210],[480,360],[330,340]], np.int32)], (140, 140, 150))
-    for _ in range(20):
-        x, y = np.random.randint(50,600), np.random.randint(100,450)
-        cv2.circle(crash, (x,y), np.random.randint(3,10), (200,200,200), -1)
-    imgs["synthetic_crash"] = crash
+    for cls in SCENE_CLASSES:
+        cls_dir = AIDER_VAL / cls
+        if not cls_dir.exists():
+            continue
+        candidates = list(cls_dir.glob("*.[jp][pn][g]")) + list(cls_dir.glob("*.jpeg"))
+        if not candidates:
+            continue
+        picked = random.choice(candidates)
+        img = cv2.imread(str(picked))
+        if img is not None:
+            imgs[f"aider:{cls}"] = img
 
-    # Plain bright room -- should score 0 (normal)
-    room = np.ones((480, 640, 3), dtype=np.uint8) * 200
-    cv2.rectangle(room, (50,200), (200,450), (100,80,60), -1)
-    cv2.rectangle(room, (420,150), (600,400), (80,60,40), -1)
-    imgs["synthetic_normal"] = room
+    return imgs
+
+
+def load_pose_test_images() -> dict:
+    """Pick one random real image per pose class from the Silhouettes val set."""
+    imgs = {}
+    random.seed(RANDOM_SEED)
+
+    if not POSTURE_VAL.exists():
+        print(f"  [WARN] Posture val set not found at {POSTURE_VAL}")
+        return imgs
+
+    for cls in POSE_CLASSES:
+        cls_dir = POSTURE_VAL / cls
+        if not cls_dir.exists():
+            continue
+        candidates = list(cls_dir.glob("*.[jp][pn][g]")) + list(cls_dir.glob("*.jpeg"))
+        if not candidates:
+            continue
+        picked = random.choice(candidates)
+        img = cv2.imread(str(picked))
+        if img is not None:
+            imgs[cls] = img
 
     return imgs
 
 
 # ── Pretty Print ──────────────────────────────────────────────────────────────
-def print_result(name: str, result: dict):
+def print_scene_result(name: str, result: dict, elapsed_ms: float):
     print(f"\n  {'='*58}")
     print(f"  TEST: {name.upper()}")
     print(f"  {'='*58}")
-    print(f"  Prediction  : {result['top_prediction']}")
-    print(f"  Confidence  : {result['top_confidence']:.1f}%")
-    print(f"  Severity    : {result['severity_score']}/100")
-    print(f"  Tier        : {result['tier']}")
-    print(f"  Dispatch?   : {result['requires_dispatch']}")
+    print(f"  Expected class : {name.split(':')[1] if ':' in name else '?'}")
+    print(f"  Prediction     : {result['top_prediction']}")
+    correct = (name.split(':')[1] if ':' in name else '') == result['top_prediction']
+    print(f"  Confidence     : {result['top_confidence']:.1f}%   {'[CORRECT]' if correct else '[WRONG class]'}")
+    print(f"  Severity       : {result['severity_score']}/100")
+    print(f"  Tier           : {result['tier']}")
+    print(f"  Dispatch?      : {result['requires_dispatch']}")
     print(f"\n  Class Scores:")
     for cls, score in sorted(result["all_scores"].items(), key=lambda x: -x[1]):
         bar = "#" * int(score / 2) + "." * (50 - int(score / 2))
-        print(f"    {cls:<22} [{bar}] {score:5.1f}%")
+        marker = " <--" if cls == result["top_prediction"] else ""
+        print(f"    {cls:<22} [{bar}] {score:5.1f}%{marker}")
+    print(f"  Inference time : {elapsed_ms:.0f}ms")
+
+
+def print_pose_result(cls: str, result: dict, elapsed_ms: float):
+    correct = result["pose_class"] == cls
+    print(f"\n  Pose Test [{cls.upper()}]")
+    print(f"    Expected  : {cls}")
+    print(f"    Predicted : {result['pose_class']}   {'[CORRECT]' if correct else '[WRONG]'}")
+    print(f"    Confidence: {result['pose_confidence']*100:.1f}%")
+    print(f"    Urgency   : {result['urgency']}")
+    print(f"    Inference : {elapsed_ms:.0f}ms")
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 def main():
     parser = argparse.ArgumentParser(description="Inqaz post-training smoke test")
     parser.add_argument("--image", type=str, default=None,
-                        help="Optional path to a real photo to test against")
+                        help="Optional path to a custom image to classify")
     args = parser.parse_args()
 
     print("\n" + "="*62)
@@ -98,50 +148,72 @@ def main():
 
     buffer = FrameBuffer(buffer_size=5, confirmation_threshold=3)
 
-    # -- Scene tests (synthetic) --
-    test_images = make_test_images()
+    # ── Scene Tests (real AIDER val images) ──────────────────────────────────
+    print("\n--- Scene Classification Tests (real AIDER validation images) ---")
+    scene_images = load_scene_test_images()
 
     if args.image:
         img = cv2.imread(args.image)
         if img is not None:
-            test_images[f"real:{os.path.basename(args.image)}"] = img
+            scene_images[f"custom:{os.path.basename(args.image)}"] = img
         else:
             print(f"  WARNING: Could not load image: {args.image}")
 
-    print("\n--- Scene Classification Tests ---")
-    for name, img in test_images.items():
-        t0 = time.time()
-        result = scene_ai.classify_scene(img, mode="crash")
-        elapsed = (time.time() - t0) * 1000
-        print_result(name, result)
-        print(f"  Inference time: {elapsed:.0f}ms")
+    if not scene_images:
+        print("  [SKIP] No scene images available — run download_aider.py first.")
+    else:
+        correct_count = 0
+        for name, img in scene_images.items():
+            t0 = time.time()
+            result = scene_ai.classify_scene(img, mode="crash")
+            elapsed = (time.time() - t0) * 1000
+            print_scene_result(name, result, elapsed)
+            expected = name.split(":")[1] if ":" in name else None
+            if expected and result["top_prediction"] == expected:
+                correct_count += 1
 
-    # -- Pose test (synthetic person lying down) --
-    print("\n\n--- Pose Estimation Test (lying person) ---")
-    person = np.ones((480, 640, 3), dtype=np.uint8) * 100
-    # Draw a horizontal ellipse to simulate someone lying down
-    cv2.ellipse(person, (320, 240), (200, 60), 0, 0, 360, (200, 160, 120), -1)
-    cv2.circle(person, (500, 240), 45, (210, 170, 130), -1)
-    t0 = time.time()
-    pose_result = pose_ai.analyze_photo(person)
-    elapsed = (time.time() - t0) * 1000
-    print(f"\n  Pose Class   : {pose_result['pose_class']}")
-    print(f"  Confidence   : {pose_result['pose_confidence']*100:.1f}%")
-    print(f"  Urgency      : {pose_result['urgency']}")
-    print(f"  Inference    : {elapsed:.0f}ms")
+        if scene_images and all(":" in k for k in scene_images):
+            n = len(scene_images)
+            print(f"\n  Scene accuracy on test sample: {correct_count}/{n}  "
+                  f"({correct_count/n*100:.0f}%)")
 
-    # -- Multi-frame buffer test --
+    # ── Pose Tests (real Silhouettes val images) ──────────────────────────────
+    print("\n\n--- Pose Estimation Tests (real Silhouettes validation images) ---")
+    pose_images = load_pose_test_images()
+
+    if not pose_images:
+        print("  [SKIP] No posture images available — run download_posture_dataset.py first.")
+    else:
+        correct_count = 0
+        for cls, img in pose_images.items():
+            t0 = time.time()
+            result = pose_ai.analyze_photo(img)
+            elapsed = (time.time() - t0) * 1000
+            print_pose_result(cls, result, elapsed)
+            if result["pose_class"] == cls:
+                correct_count += 1
+        n = len(pose_images)
+        print(f"\n  Pose accuracy on test sample: {correct_count}/{n}  "
+              f"({correct_count/n*100:.0f}%)")
+
+    # ── Multi-Frame Buffer Test ───────────────────────────────────────────────
     print("\n\n--- Multi-Frame Buffer Validation ---")
-    crash_img = test_images["synthetic_crash"]
-    for i in range(5):
-        r = scene_ai.classify_scene(crash_img, mode="crash")
-        validated = buffer.add_crash_result(r)
-        status = validated.get("multi_frame_status", "?")
-        confirmed = validated.get("confirmed_emergency", False)
-        print(f"  Frame {i+1}/5 | Status={status} | Confirmed={confirmed}")
-        if confirmed:
-            print("  >> Emergency confirmed by multi-frame validation!")
-            break
+    # Use the traffic_accident val image if available, else first available
+    buffer_img = scene_images.get("aider:traffic_accident")
+    if buffer_img is None:
+        buffer_img = next(iter(scene_images.values()), None)
+    if buffer_img is not None:
+        for i in range(5):
+            r = scene_ai.classify_scene(buffer_img, mode="crash")
+            validated = buffer.add_crash_result(r)
+            status = validated.get("multi_frame_status", "?")
+            confirmed = validated.get("confirmed_emergency", False)
+            print(f"  Frame {i+1}/5 | Status={status} | Confirmed={confirmed}")
+            if confirmed:
+                print("  >> Emergency confirmed by multi-frame validation!")
+                break
+    else:
+        print("  [SKIP] No image available for buffer test.")
 
     print("\n" + "="*62)
     print("  SMOKE TEST COMPLETE")

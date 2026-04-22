@@ -284,7 +284,9 @@ def main():
                 "epoch": epoch,
                 "model_state_dict": model.state_dict(),
                 "val_accuracy": val_acc,
-                "classes": CLASSES,
+                # IMPORTANT: save train_ds.classes (alphabetical ImageFolder order)
+                # NOT the hardcoded CLASSES list — they may differ!
+                "classes": train_ds.classes,
                 "img_size": IMG_SIZE,
                 "architecture": "resnet34",
             }, best_checkpoint)
@@ -292,10 +294,11 @@ def main():
     print(f"\n[SceneNet] Training complete. Best Val Accuracy: {best_val_acc:.1f}%")
     print(f"[SceneNet] Checkpoint saved: {best_checkpoint}")
 
-    # Save class label mapping
+    # Save class label mapping (always use train_ds.classes — the order ImageFolder used)
     labels_path = MODELS_DIR / "scene_net_labels.json"
     with open(labels_path, "w") as f:
-        json.dump({"classes": CLASSES, "class_to_idx": {c: i for i, c in enumerate(CLASSES)}}, f, indent=2)
+        json.dump({"classes": train_ds.classes,
+                   "class_to_idx": {c: i for i, c in enumerate(train_ds.classes)}}, f, indent=2)
     print(f"[SceneNet] Labels saved: {labels_path}")
 
     # Save training curves

@@ -1,9 +1,9 @@
 """
-Inqaz API — Industry-Grade Emergency AI Server + Command Center Dashboard.
+Inqaz API — Emergency AI Server + Command Center Dashboard.
 
 Mobile Endpoints:
-    POST /api/v1/analyze/crash       — Driver Mode (dashcam → crash/fire detection)
-    POST /api/v1/analyze/injury      — Bystander Mode (photo → injury assessment)
+    POST /api/v1/analyze/crash       — Driver Mode (scene → crash/fire detection)
+    POST /api/v1/analyze/injury      — Bystander Mode (photo → pose/injury assessment)
     POST /api/v1/analyze/crash/batch — Batch driver mode (multi-frame)
     POST /api/v1/analyze/injury/batch— Batch bystander mode (multi-frame)
     GET  /api/v1/status              — System health check
@@ -36,7 +36,10 @@ import numpy as np
 import os
 
 from backend.core.scene_ai import SceneUnderstanding
+from backend.core.injury_mode import InjuryDetector
+from backend.core.crash_mode import CrashDetector
 from backend.core.frame_buffer import FrameBuffer
+from backend.core.analyzer import Analyzer
 from backend.core.database import (
     get_all_incidents, get_incident, update_incident_status,
     add_incident_notes, get_analytics, get_activity_log,
@@ -48,7 +51,7 @@ from backend.moi_integration.alert_system import AlertSystem, EMERGENCY_SERVICES
 
 app = FastAPI(
     title="Inqaz API",
-    version="3.0.0",
+    version="3.1.0",
     description="Egypt Emergency AI Backend + Command Center Dashboard",
 )
 
@@ -60,15 +63,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize core systems
+# Initialize core AI systems
 print("\n" + "=" * 60)
-print("  Inqaz - Emergency AI System v3.0")
-print("  Loading CLIP Neural Network...")
+print("  Inqaz Emergency AI System v3.1")
+print("  Loading InqazSceneNet + InqazPoseNet (ResNet-34)...")
 print("=" * 60)
 
-scene_ai = SceneUnderstanding()
+scene_ai    = SceneUnderstanding()
+pose_ai     = InjuryDetector()
+crash_cv    = CrashDetector()           # OpenCV motion analysis for crash mode
 frame_buffer = FrameBuffer(buffer_size=5, confirmation_threshold=3)
-alerter = AlertSystem(simulation_mode=True)
+alerter     = AlertSystem(simulation_mode=True)
 
 print("\n[OK] All systems online. Awaiting incoming frames.\n")
 
@@ -116,15 +121,18 @@ def decode_image(b64_string: str) -> np.ndarray:
 
 # ── Authentication ───────────────────────────────────────────────────────────
 
-SECRET_KEY = "inqaz_secured_key"
-ALGORITHM = "HS256"
+# Load secret from env in production; falls back to dev default
+SECRET_KEY = os.environ.get("INQAZ_SECRET_KEY", "inqaz_dev_key_change_in_production")
+ALGORITHM  = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+
 
 def create_access_token(data: dict, expires_delta: timedelta):
     to_encode = data.copy()
     expire = datetime.utcnow() + expires_delta
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
 
 def get_current_user(token: str = Depends(oauth2_scheme)):
     try:
@@ -136,6 +144,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
     except jwt.PyJWTError:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
+
 @app.post("/api/v1/auth/login")
 def login(form_data: OAuth2PasswordRequestForm = Depends()):
     if form_data.username == "admin" and form_data.password == "Inqaz2026!":
@@ -146,15 +155,30 @@ def login(form_data: OAuth2PasswordRequestForm = Depends()):
     raise HTTPException(status_code=401, detail="Incorrect username or password")
 
 
-
 # ── Mobile API Endpoints ─────────────────────────────────────────────────────
 
 @app.post("/api/v1/analyze/crash")
 def analyze_crash(payload: FramePayload):
-    """Driver Mode: Analyze a single dashcam frame for crashes/fires."""
+    """
+    Driver Mode: Analyze a single dashcam frame for crashes/fires.
+
+    Uses InqazSceneNet (ResNet-34) for scene classification + OpenCV
+    CrashDetector for motion-based severity enrichment.
+    """
     try:
         frame = decode_image(payload.image_base64)
+
+        # Scene classification (primary signal)
         result = scene_ai.classify_scene(frame, mode="crash")
+
+        # Enrich with OpenCV motion metrics if available
+        cv_metrics = crash_cv.analyze_frame(frame)
+        cv_severity = Analyzer.calculate_crash_severity(cv_metrics)
+        # Blend: 70% ResNet scene score, 30% OpenCV motion score
+        blended = int(result["severity_score"] * 0.7 + cv_severity * 0.3)
+        result["severity_score"] = blended
+        result["cv_metrics"] = cv_metrics
+
         validated_result = frame_buffer.add_crash_result(result)
 
         dispatch_report = None
@@ -169,15 +193,23 @@ def analyze_crash(payload: FramePayload):
 
 @app.post("/api/v1/analyze/injury")
 def analyze_injury(payload: FramePayload):
-    """Bystander Mode: Analyze a photo of a potentially injured person."""
+    """
+    Bystander Mode: Analyze a photo of a potentially injured person.
+
+    Uses InqazPoseNet (ResNet-34) to classify human pose into:
+    lying (CRITICAL) / bent (MEDIUM) / sitting (LOW) / upright (SAFE)
+    """
     try:
         frame = decode_image(payload.image_base64)
-        result = scene_ai.classify_scene(frame, mode="injury")
+
+        # Pose estimation (primary signal)
+        result = pose_ai.analyze_photo(frame)
+
         validated_result = frame_buffer.add_injury_result(result)
 
         dispatch_report = None
         if validated_result.get("confirmed_emergency"):
-            dispatch_report = alerter.dispatch(validated_result, (payload.gps_lat, payload.gps_lon))
+            dispatch_report = alerter.dispatch_injury(validated_result, (payload.gps_lat, payload.gps_lon))
             frame_buffer.injury_buffer.clear()
 
         return {"analysis": validated_result, "dispatch": dispatch_report}
@@ -193,6 +225,9 @@ def analyze_crash_batch(payload: MultiFramePayload):
         for b64_img in payload.images_base64:
             frame = decode_image(b64_img)
             result = scene_ai.classify_scene(frame, mode="crash")
+            cv_metrics = crash_cv.analyze_frame(frame)
+            cv_severity = Analyzer.calculate_crash_severity(cv_metrics)
+            result["severity_score"] = int(result["severity_score"] * 0.7 + cv_severity * 0.3)
             validated = frame_buffer.add_crash_result(result)
             results.append(validated)
 
@@ -219,14 +254,14 @@ def analyze_injury_batch(payload: MultiFramePayload):
         results = []
         for b64_img in payload.images_base64:
             frame = decode_image(b64_img)
-            result = scene_ai.classify_scene(frame, mode="injury")
+            result = pose_ai.analyze_photo(frame)
             validated = frame_buffer.add_injury_result(result)
             results.append(validated)
 
         final = results[-1]
         dispatch_report = None
         if final.get("confirmed_emergency"):
-            dispatch_report = alerter.dispatch(final, (payload.gps_lat, payload.gps_lon))
+            dispatch_report = alerter.dispatch_injury(final, (payload.gps_lat, payload.gps_lon))
             frame_buffer.injury_buffer.clear()
 
         return {
@@ -244,8 +279,11 @@ def system_status():
     """Health check and model readiness."""
     return {
         "system": "Inqaz Emergency AI",
-        "version": "3.0.0",
-        "model": "CLIP ViT-B/32",
+        "version": "3.1.0",
+        "models": {
+            "scene": "InqazSceneNet (ResNet-34) — 94.3% val accuracy",
+            "pose":  "InqazPoseNet  (ResNet-34) — 88.4% val accuracy",
+        },
         "status": "OPERATIONAL",
         "simulation_mode": alerter.simulation_mode,
         "total_dispatches": alerter.dispatch_count,
@@ -260,11 +298,11 @@ def emergency_numbers():
     return {
         "country": "Egypt",
         "services": {
-            "122": "Police",
-            "123": "Ambulance",
-            "128": "Traffic Police",
-            "180": "Fire Department",
-            "126": "Tourist Police",
+            "122": "Police (الشرطة)",
+            "123": "Ambulance (الإسعاف)",
+            "128": "Traffic Police (المرور)",
+            "180": "Fire Department (الحماية المدنية)",
+            "126": "Tourist Police (الشرطة السياحية)",
         }
     }
 
@@ -348,8 +386,8 @@ async def websocket_incidents(websocket: WebSocket, token: Optional[str] = Query
     print(f"  [WS] Dashboard client connected ({len(alerter.ws_clients)} total)")
     try:
         while True:
-            # Keep connection alive — client can send pings
             await websocket.receive_text()
     except WebSocketDisconnect:
-        alerter.ws_clients.remove(websocket)
+        if websocket in alerter.ws_clients:
+            alerter.ws_clients.remove(websocket)
         print(f"  [WS] Dashboard client disconnected ({len(alerter.ws_clients)} total)")

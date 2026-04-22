@@ -3,12 +3,20 @@ import 'package:http/http.dart' as http;
 import '../models/analysis_result.dart';
 import '../models/dispatch_report.dart';
 
-/// Full v2.0 API service for communicating with the CLIP-powered backend.
+/// Full v3.1 API service for communicating with the ResNet-34 backend.
 class ApiService {
-  // Change this to your computer's local IP when testing on a physical device.
-  // Use 10.0.2.2 for Android emulator, or your WiFi IP for real phones.
-  static String serverIp = '192.168.100.107';
-  static int serverPort = 8000;
+  // ── Server Configuration ────────────────────────────────────────────
+  // Change this to your backend machine's local IP address.
+  // Options:
+  //   • Physical device on same WiFi : your computer's IP (e.g. 192.168.1.x)
+  //   • Android emulator             : 10.0.2.2
+  //   • iOS simulator                : 127.0.0.1
+  //   • Override at build time       : flutter run --dart-define=SERVER_IP=192.168.x.x
+  static const String _defaultIp   = '192.168.100.107';
+  static const String _defaultPort = '8000';
+
+  static String serverIp   = const String.fromEnvironment('SERVER_IP',   defaultValue: _defaultIp);
+  static String serverPort = const String.fromEnvironment('SERVER_PORT', defaultValue: _defaultPort);
 
   static String get _baseUrl => 'http://$serverIp:$serverPort';
 
