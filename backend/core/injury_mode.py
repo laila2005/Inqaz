@@ -1,9 +1,6 @@
 """
 Inqaz AI Engine — InqazPoseNet (ResNet-34 fine-tuned on Silhouettes dataset)
 
-The model classifies a human's pose into 5 categories and maps them
-directly to a clinical urgency signal for Inqaz dispatch decisions.
-
 Pose Classes -> Urgency:
     lying    -> CRITICAL (person is down, possibly unconscious)
     bent     -> MEDIUM   (pain crouching response)
@@ -11,12 +8,12 @@ Pose Classes -> Urgency:
     sitting  -> LOW      (possibly injured but conscious/responsive)
     upright  -> SAFE     (not in physical distress)
 
-The analyze_photo() method preserves the same return dict shape as
-the old Haar Cascade implementation so main.py requires no changes.
+TTA is always enabled for analyze_photo() — bystander mode is single-shot
+(no frame-rate pressure) so the +1-2% accuracy gain is free.
 
 Dataset: Silhouettes for Human Posture Recognition (Kaggle)
          mexwell/silhouettes-for-human-posture-recognition
-         4,800 images | Val accuracy: 88.4%
+         4,800 images | Val accuracy: 88.2%
 """
 
 import torch
@@ -24,7 +21,7 @@ import numpy as np
 from PIL import Image
 from pathlib import Path
 from torchvision import transforms
-from typing import Dict
+from typing import Dict, List
 
 try:
     import timm
@@ -33,25 +30,20 @@ except ImportError:
         "[Inqaz AI] timm not installed. Run:  pip install timm"
     )
 
-# ── Model Path ────────────────────────────────────────────────────────────────
 MODELS_DIR = Path(__file__).parent.parent / "models"
 CHECKPOINT  = MODELS_DIR / "pose_net.pth"
 
 IMG_SIZE = 224
 
-# ── Urgency & Score Map ───────────────────────────────────────────────────────
-# All 5 pose classes -> urgency level
 URGENCY_MAP = {
-    "lying":    "CRITICAL",  # unconscious / severely injured
-    "bent":     "MEDIUM",    # crouching in pain
-    "kneeling": "LOW",       # down but likely conscious
-    "sitting":  "LOW",       # injured but aware
-    "upright":  "SAFE",      # standing, not distressed
-    # legacy alias (in case old checkpoint uses "standing")
-    "standing": "SAFE",
+    "lying":    "CRITICAL",
+    "bent":     "MEDIUM",
+    "kneeling": "LOW",
+    "sitting":  "LOW",
+    "upright":  "SAFE",
+    "standing": "SAFE",  # legacy alias
 }
 
-# Map pose -> numeric immobility score (backward compat with old metrics dict)
 POSE_SEVERITY_MAP = {
     "lying":    1.0,
     "bent":     0.6,
@@ -61,31 +53,62 @@ POSE_SEVERITY_MAP = {
     "standing": 0.0,
 }
 
-MIN_CONFIDENCE = 50.0  # percent — below this, treat as SAFE (upright)
+MIN_CONFIDENCE = 50.0  # percent
 
+_NORMALIZE = transforms.Normalize(mean=[0.485, 0.456, 0.406],
+                                   std=[0.229, 0.224, 0.225])
+
+# TTA views for pose — 5 augmented versions
+def _build_pose_tta() -> List[transforms.Compose]:
+    return [
+        # 1. Original
+        transforms.Compose([transforms.Resize((IMG_SIZE, IMG_SIZE)),
+                             transforms.ToTensor(), _NORMALIZE]),
+        # 2. Horizontal flip (lying/standing are symmetric)
+        transforms.Compose([transforms.Resize((IMG_SIZE, IMG_SIZE)),
+                             transforms.RandomHorizontalFlip(p=1.0),
+                             transforms.ToTensor(), _NORMALIZE]),
+        # 3. Slight zoom out (center crop from 256)
+        transforms.Compose([transforms.Resize((IMG_SIZE + 32, IMG_SIZE + 32)),
+                             transforms.CenterCrop(IMG_SIZE),
+                             transforms.ToTensor(), _NORMALIZE]),
+        # 4. Brightness variation
+        transforms.Compose([transforms.Resize((IMG_SIZE, IMG_SIZE)),
+                             transforms.ColorJitter(brightness=0.2, contrast=0.1),
+                             transforms.ToTensor(), _NORMALIZE]),
+        # 5. Flip + zoom
+        transforms.Compose([transforms.Resize((IMG_SIZE + 32, IMG_SIZE + 32)),
+                             transforms.RandomHorizontalFlip(p=1.0),
+                             transforms.CenterCrop(IMG_SIZE),
+                             transforms.ToTensor(), _NORMALIZE]),
+    ]
+
+POSE_TTA = _build_pose_tta()
+
+# Standard single-pass (kept for compatibility)
 INFER_TRANSFORM = transforms.Compose([
     transforms.Resize((IMG_SIZE, IMG_SIZE)),
     transforms.ToTensor(),
-    transforms.Normalize(mean=[0.485, 0.456, 0.406],
-                         std=[0.229, 0.224, 0.225]),
+    _NORMALIZE,
 ])
 
 
 class InjuryDetector:
     """
     InqazPoseNet — Human Pose & Urgency Estimator.
-    Architecture: ResNet-34 (timm), fine-tuned on Silhouettes for Human Posture dataset.
+    Architecture: ResNet-34 (timm), fine-tuned on Silhouettes for Human Posture.
 
     analyze_photo() returns:
     {
-        "pose_class":          str,   # "lying" / "bent" / "kneeling" / "sitting" / "upright"
+        "pose_class":          str,   # lying / bent / kneeling / sitting / upright
         "pose_confidence":     float, # 0.0-1.0
-        "urgency":             str,   # "CRITICAL" / "MEDIUM" / "LOW" / "SAFE"
-        "immobility_score":    float, # 1.0=lying  0.0=upright (backward compat)
+        "urgency":             str,   # CRITICAL / MEDIUM / LOW / SAFE
+        "immobility_score":    float, # 1.0=lying  0.0=upright
         "blood_ratio":         float, # legacy field - always 0.0
         "skin_intensity_drop": float, # legacy field - always 0.0
-        "pose_angle":          float, # 90.0 if lying, else 0.0 (legacy compat)
+        "pose_angle":          float, # 90.0 if lying, else 0.0
         "requires_dispatch":   bool,  # True if urgency is CRITICAL or MEDIUM
+        "tta_used":            bool,
     }
     """
 
@@ -112,26 +135,30 @@ class InjuryDetector:
         val_acc = checkpoint.get("val_accuracy", 0.0)
         print(f"[Inqaz AI] PoseNet loaded. Val accuracy: {val_acc:.1f}% | Device: {self.device}")
 
-    def analyze_photo(self, photo: np.ndarray) -> Dict:
+    def analyze_photo(self, photo: np.ndarray, tta: bool = True) -> Dict:
         """
-        Analyze a BGR numpy array (OpenCV format) for human pose.
+        Analyze a BGR numpy array (OpenCV) for human pose.
+
+        Args:
+            photo: OpenCV BGR numpy array
+            tta:   If True (default), run 5-view TTA for better accuracy.
+                   Set False only for performance-critical paths.
         """
         if photo is None or photo.size == 0:
             return self._safe_result()
 
         try:
             rgb = Image.fromarray(photo[:, :, ::-1])  # BGR -> RGB
-            tensor = INFER_TRANSFORM(rgb).unsqueeze(0).to(self.device)
 
-            with torch.no_grad():
-                logits = self.model(tensor)
-                probs  = torch.softmax(logits, dim=1).squeeze().cpu().tolist()
+            if tta:
+                scores_raw = self._infer_tta(rgb)
+            else:
+                scores_raw = self._infer_single(rgb)
 
-            scores    = {cls: prob for cls, prob in zip(self.classes, probs)}
+            scores    = {cls: prob for cls, prob in zip(self.classes, scores_raw)}
             top_class = max(scores, key=scores.get)
             top_conf  = scores[top_class]
 
-            # Confidence gate — default to upright (safest) when uncertain
             if top_conf * 100 < MIN_CONFIDENCE:
                 top_class = "upright"
                 top_conf  = scores.get("upright", 0.5)
@@ -139,7 +166,6 @@ class InjuryDetector:
             urgency    = URGENCY_MAP.get(top_class, "SAFE")
             immobility = POSE_SEVERITY_MAP.get(top_class, 0.0)
             pose_angle = 90.0 if top_class == "lying" else 0.0
-            # Injury requires dispatch for CRITICAL or MEDIUM urgency
             requires_dispatch = urgency in ("CRITICAL", "MEDIUM")
 
             return {
@@ -151,15 +177,34 @@ class InjuryDetector:
                 "skin_intensity_drop": 0.0,
                 "pose_angle":          pose_angle,
                 "requires_dispatch":   requires_dispatch,
+                "tta_used":            tta,
             }
 
         except Exception as e:
             print(f"[PoseNet] Inference error: {e}")
             return self._safe_result()
 
+    def _infer_single(self, rgb: Image.Image) -> list:
+        tensor = INFER_TRANSFORM(rgb).unsqueeze(0).to(self.device)
+        with torch.no_grad():
+            logits = self.model(tensor)
+            probs  = torch.softmax(logits, dim=1).squeeze().cpu().tolist()
+        return probs
+
+    def _infer_tta(self, rgb: Image.Image) -> list:
+        all_probs = []
+        with torch.no_grad():
+            for tf in POSE_TTA:
+                tensor = tf(rgb).unsqueeze(0).to(self.device)
+                logits = self.model(tensor)
+                probs  = torch.softmax(logits, dim=1).squeeze().cpu().tolist()
+                all_probs.append(probs)
+        avg_probs = [sum(p[i] for p in all_probs) / len(all_probs)
+                     for i in range(len(self.classes))]
+        return avg_probs
+
     @staticmethod
     def _safe_result() -> Dict:
-        """Return a neutral/safe result when inference cannot be run."""
         return {
             "pose_class":          "upright",
             "pose_confidence":     0.0,
@@ -169,4 +214,5 @@ class InjuryDetector:
             "skin_intensity_drop": 0.0,
             "pose_angle":          0.0,
             "requires_dispatch":   False,
+            "tta_used":            False,
         }

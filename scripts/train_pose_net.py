@@ -33,12 +33,14 @@ import json
 import time
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import torch
 import torch.nn as nn
 from torch.optim import AdamW
-from torch.optim.lr_scheduler import ReduceLROnPlateau
-from torch.utils.data import DataLoader
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.utils.data import DataLoader, WeightedRandomSampler
 from torchvision import datasets, transforms
 from tqdm import tqdm
 
@@ -54,31 +56,35 @@ DATA_DIR   = BASE_DIR / "data" / "posture"   # use --data-dir to override
 MODELS_DIR = BASE_DIR / "backend" / "models"
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
-# C2A has 5 pose classes (alphabetical order as ImageFolder will see them)
 CLASSES = ["bent", "kneeling", "lying", "sitting", "upright"]
 IMG_SIZE = 224
 
 FREEZE_EPOCHS   = 2
-FINETUNE_EPOCHS = 6
-DEFAULT_EPOCHS  = FREEZE_EPOCHS + FINETUNE_EPOCHS  # 8 total
+FINETUNE_EPOCHS = 10   # was 6, increased to 10 for better kneeling learning
+DEFAULT_EPOCHS  = FREEZE_EPOCHS + FINETUNE_EPOCHS  # 12 total
 DEFAULT_BATCH   = 16
 HEAD_LR         = 1e-3
-FINETUNE_LR     = 5e-5
+FINETUNE_LR     = 3e-5  # lower for cosine annealing
+
+# Kneeling has only ~180 training samples vs ~1200 for other classes.
+# Override its class weight to force the model to focus on it.
+KNEELING_WEIGHT_MULTIPLIER = 8.0  # 8x more weight on kneeling errors
+KNEELING_OVERSAMPLE_FACTOR = 6.0  # WeightedRandomSampler oversamples kneeling 6x
 
 
 # ── Data Transforms ───────────────────────────────────────────────────────────
 def get_transforms():
-    # Pose estimation benefits from preserving vertical orientation,
-    # so we avoid aggressive vertical flips that could confuse lying vs standing.
     train_tf = transforms.Compose([
         transforms.Resize((IMG_SIZE + 32, IMG_SIZE + 32)),
         transforms.RandomCrop(IMG_SIZE),
-        transforms.RandomHorizontalFlip(),          # Mirror is fine — symmetrical humans
-        transforms.RandomRotation(10),              # Small rotation only
-        transforms.ColorJitter(brightness=0.3, contrast=0.2),
+        transforms.RandomHorizontalFlip(),
+        transforms.RandomRotation(10),
+        transforms.ColorJitter(brightness=0.3, contrast=0.2, saturation=0.1),
+        transforms.RandomGrayscale(p=0.1),   # silhouettes are often grayscale
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406],
                              std=[0.229, 0.224, 0.225]),
+        transforms.RandomErasing(p=0.2, scale=(0.02, 0.1)),
     ])
     val_tf = transforms.Compose([
         transforms.Resize((IMG_SIZE, IMG_SIZE)),
@@ -89,18 +95,43 @@ def get_transforms():
     return train_tf, val_tf
 
 
+
 # ── Class Weights ─────────────────────────────────────────────────────────────
 def compute_class_weights(dataset: datasets.ImageFolder, device: torch.device) -> torch.Tensor:
+    """Inverse-frequency weights with extra multiplier for kneeling."""
     num_classes = len(dataset.classes)
     counts = [0] * num_classes
     for _, label in dataset.samples:
         counts[label] += 1
     total = sum(counts)
     weights = [total / (num_classes * c) if c > 0 else 1.0 for c in counts]
+    # Heavily boost kneeling — it has ~6x fewer samples than other classes
+    for i, cls in enumerate(dataset.classes):
+        if cls == "kneeling":
+            weights[i] *= KNEELING_WEIGHT_MULTIPLIER
     print("\n[PoseNet] Class distribution & weights:")
     for i, cls in enumerate(dataset.classes):
         print(f"  {cls:<12}  count={counts[i]:>5}  weight={weights[i]:.3f}")
     return torch.tensor(weights, dtype=torch.float).to(device)
+
+
+def build_weighted_sampler(dataset: datasets.ImageFolder) -> WeightedRandomSampler:
+    """Oversample kneeling to balance the mini-batches during training."""
+    class_counts = [0] * len(dataset.classes)
+    for _, label in dataset.samples:
+        class_counts[label] += 1
+
+    # Weight per sample: inverse frequency, with kneeling boosted further
+    sample_weights = []
+    for _, label in dataset.samples:
+        cls_name = dataset.classes[label]
+        w = 1.0 / class_counts[label]
+        if cls_name == "kneeling":
+            w *= KNEELING_OVERSAMPLE_FACTOR
+        sample_weights.append(w)
+
+    print(f"[PoseNet] WeightedRandomSampler: kneeling oversampled {KNEELING_OVERSAMPLE_FACTOR:.0f}x")
+    return WeightedRandomSampler(sample_weights, num_samples=len(sample_weights), replacement=True)
 
 
 # ── Model Builder ─────────────────────────────────────────────────────────────
@@ -211,8 +242,10 @@ def main():
     print(f"\n[PoseNet] Train: {len(train_ds)} images | Val: {len(val_ds)} images")
     print(f"[PoseNet] Classes detected: {train_ds.classes}")
 
-    # num_workers=0 required on Windows
-    train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True,
+    # WeightedRandomSampler: oversamples kneeling to balance mini-batches
+    sampler = build_weighted_sampler(train_ds)
+    train_loader = DataLoader(train_ds, batch_size=args.batch_size,
+                              sampler=sampler,   # replaces shuffle=True
                               num_workers=0, pin_memory=False)
     val_loader   = DataLoader(val_ds, batch_size=args.batch_size, shuffle=False,
                               num_workers=0, pin_memory=False)
@@ -228,7 +261,7 @@ def main():
     criterion = nn.CrossEntropyLoss(weight=class_weights)
 
     optimizer = AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=HEAD_LR)
-    scheduler = ReduceLROnPlateau(optimizer, mode="max", patience=2, factor=0.5)
+    scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
 
     history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
     best_val_acc = 0.0
@@ -245,7 +278,7 @@ def main():
             print(f"\n[PoseNet] >>> Epoch {epoch}: Unfreezing backbone for full fine-tuning...")
             unfreeze_all(model)
             optimizer = AdamW(model.parameters(), lr=FINETUNE_LR, weight_decay=1e-4)
-            scheduler = ReduceLROnPlateau(optimizer, mode="max", patience=2, factor=0.5)
+            scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs - FREEZE_EPOCHS, eta_min=1e-7)
 
         t0 = time.time()
         train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, device, is_train=True)
@@ -257,7 +290,7 @@ def main():
         history["train_acc"].append(train_acc)
         history["val_acc"].append(val_acc)
 
-        scheduler.step(val_acc)
+        scheduler.step()  # CosineAnnealingLR steps each epoch
 
         marker = " ** BEST" if val_acc > best_val_acc else ""
         print(

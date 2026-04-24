@@ -17,8 +17,15 @@ Usage:
 
 import argparse
 import json
+import sys
+import io
 from pathlib import Path
 
+# Windows cp1252 fix
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+
+import matplotlib
+matplotlib.use("Agg")  # non-interactive backend, safe on Windows
 import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
@@ -146,7 +153,7 @@ def evaluate_model(model_key: str, device: torch.device):
         return
 
     val_ds = datasets.ImageFolder(data_dir, transform=VAL_TRANSFORM)
-    loader = DataLoader(val_ds, batch_size=32, shuffle=False, num_workers=2)
+    loader = DataLoader(val_ds, batch_size=32, shuffle=False, num_workers=0)
     print(f"  Validation set: {len(val_ds)} images")
 
     # Run inference

@@ -37,7 +37,7 @@ import matplotlib.pyplot as plt
 import torch
 import torch.nn as nn
 from torch.optim import AdamW
-from torch.optim.lr_scheduler import ReduceLROnPlateau
+from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 from tqdm import tqdm
@@ -56,15 +56,19 @@ MODELS_DIR = BASE_DIR / "backend" / "models"
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
 CLASSES = ["fire", "flood", "collapsed_building", "traffic_accident", "normal"]
-IMG_SIZE = 224  # ResNet-50 standard input size
+IMG_SIZE = 224
 
 # Training phases
-FREEZE_EPOCHS     = 2   # Warm-up: train head only (CPU — keep short)
-FINETUNE_EPOCHS   = 6   # Full fine-tuning
-DEFAULT_EPOCHS    = FREEZE_EPOCHS + FINETUNE_EPOCHS  # 8 total
+FREEZE_EPOCHS     = 2    # Warm-up: train head only
+FINETUNE_EPOCHS   = 12   # Full fine-tuning (was 6, increased to 12)
+DEFAULT_EPOCHS    = FREEZE_EPOCHS + FINETUNE_EPOCHS  # 14 total
 DEFAULT_BATCH     = 16
 HEAD_LR           = 1e-3
-FINETUNE_LR       = 5e-5
+FINETUNE_LR       = 3e-5  # Lower LR for deeper fine-tuning
+
+# Extra class weight multipliers for weak classes (on top of inverse-freq weights)
+# traffic_accident and collapsed_building have lower precision — boost them
+WEAK_CLASS_BOOST  = {"traffic_accident": 1.8, "collapsed_building": 1.5}
 
 
 # ── Data Transforms ───────────────────────────────────────────────────────────
@@ -77,7 +81,9 @@ def get_transforms():
         transforms.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.2),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406],
-                             std=[0.229, 0.224, 0.225]),  # ImageNet stats
+                             std=[0.229, 0.224, 0.225]),
+        # RandomErasing simulates partial occlusion — improves crash/collapse precision
+        transforms.RandomErasing(p=0.3, scale=(0.02, 0.15), ratio=(0.3, 3.3)),
     ])
     val_tf = transforms.Compose([
         transforms.Resize((IMG_SIZE, IMG_SIZE)),
@@ -90,13 +96,17 @@ def get_transforms():
 
 # ── Class Weights ─────────────────────────────────────────────────────────────
 def compute_class_weights(dataset: datasets.ImageFolder, device: torch.device) -> torch.Tensor:
-    """Compute inverse-frequency class weights aligned to dataset.class_to_idx ordering."""
+    """Inverse-frequency weights + extra boost for weak classes (crash, collapsed)."""
     num_classes = len(dataset.classes)
     counts = [0] * num_classes
     for _, label in dataset.samples:
         counts[label] += 1
     total = sum(counts)
     weights = [total / (num_classes * c) if c > 0 else 1.0 for c in counts]
+    # Apply extra boost multipliers for precision-weak classes
+    for i, cls in enumerate(dataset.classes):
+        boost = WEAK_CLASS_BOOST.get(cls, 1.0)
+        weights[i] *= boost
     print("\n[SceneNet] Class distribution & weights:")
     for i, cls in enumerate(dataset.classes):
         print(f"  {cls:<25}  count={counts[i]:>5}  weight={weights[i]:.3f}")
@@ -236,7 +246,8 @@ def main():
 
     # Phase 1: Head-only optimizer
     optimizer = AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=HEAD_LR)
-    scheduler = ReduceLROnPlateau(optimizer, mode="max", patience=2, factor=0.5)
+    # Cosine annealing: smoothly decays LR from FINETUNE_LR to near-zero over fine-tune epochs
+    scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs, eta_min=1e-6)
 
     history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
     best_val_acc = 0.0
@@ -254,9 +265,8 @@ def main():
         if epoch == FREEZE_EPOCHS + 1:
             print(f"\n[SceneNet] >>> Epoch {epoch}: Unfreezing backbone for full fine-tuning...")
             unfreeze_all(model)
-            # Reset optimizer with lower LR for fine-tuning
             optimizer = AdamW(model.parameters(), lr=FINETUNE_LR, weight_decay=1e-4)
-            scheduler = ReduceLROnPlateau(optimizer, mode="max", patience=2, factor=0.5)
+            scheduler = CosineAnnealingLR(optimizer, T_max=args.epochs - FREEZE_EPOCHS, eta_min=1e-7)
 
         t0 = time.time()
         train_loss, train_acc = run_epoch(model, train_loader, criterion, optimizer, device, is_train=True)
@@ -268,7 +278,7 @@ def main():
         history["train_acc"].append(train_acc)
         history["val_acc"].append(val_acc)
 
-        scheduler.step(val_acc)
+        scheduler.step()  # CosineAnnealingLR steps each epoch (no metric needed)
 
         marker = " ** BEST" if val_acc > best_val_acc else ""
         print(
