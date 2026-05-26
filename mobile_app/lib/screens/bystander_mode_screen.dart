@@ -156,7 +156,7 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Bystander Mode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+        title: const Text('إنقاذ — Bystander AI Triage', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
       ),
       body: Stack(
         fit: StackFit.expand,

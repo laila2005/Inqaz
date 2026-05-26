@@ -17,6 +17,7 @@
     <!-- Leaflet.js (Tactical Maps) -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 
     <!-- Chart.js (Analytics & Trends) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -94,6 +95,14 @@
         </nav>
 
         <div class="sidebar-footer">
+            <!-- Logged-in Operator Profile Card -->
+            <div class="operator-profile-card">
+                <div class="avatar">👮</div>
+                <div class="profile-info">
+                    <h4 id="active-operator-name">Officer Ahmed</h4>
+                    <p id="active-operator-role">Chief Dispatcher</p>
+                </div>
+            </div>
             <div class="system-status">
                 <div class="indicator-group">
                     <div id="ws-indicator" class="ws-indicator disconnected">
@@ -209,14 +218,21 @@
         <div id="tab-map" class="tab-panel">
             <div class="map-container">
                 <div class="map-glow-border"></div>
+                <!-- Floating High-Tech Map Layer Control -->
+                <div class="map-layer-control">
+                    <button id="map-layer-dark" class="map-layer-btn active" onclick="switchMapLayer('dark')">Tactical Dark</button>
+                    <button id="map-layer-heat" class="map-layer-btn" onclick="switchMapLayer('heat')">Collision Heatmap</button>
+                    <button id="map-layer-satellite" class="map-layer-btn" onclick="switchMapLayer('satellite')">Satellite Road</button>
+                </div>
                 <div id="incident-map"></div>
             </div>
         </div>
 
         <!-- ── TAB: ANALYTICS PANEL ────────────────────────────────────────── -->
         <div id="tab-analytics" class="tab-panel">
-            <div class="analytics-actions">
-                <button class="btn-export" onclick="exportCSV()" data-en="Export Operations Report (CSV)" data-ar="تصدير تقرير الوردية (CSV)">Export Operations Report (CSV)</button>
+            <div class="analytics-actions" style="display: flex; gap: 10px; justify-content: flex-end; margin-bottom: 20px;">
+                <button class="btn-export" onclick="exportCSV()" data-en="Export CSV Summary" data-ar="تصدير ملخص CSV">Export CSV Summary</button>
+                <button class="btn-export" style="border-color: var(--warning); background: rgba(245, 158, 11, 0.05);" onclick="exportPDF()" data-en="Compile PDF Shift Log 📄" data-ar="تجميع تقرير الوردية PDF 📄">Compile PDF Shift Log 📄</button>
             </div>
             
             <div class="charts-container">

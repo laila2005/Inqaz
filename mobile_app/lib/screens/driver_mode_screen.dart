@@ -161,7 +161,7 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Driver Mode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+        title: const Text('إنقاذ — Driver AI Dashcam', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
       ),
       body: Stack(
         fit: StackFit.expand,

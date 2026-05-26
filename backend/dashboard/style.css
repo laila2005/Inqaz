@@ -1300,3 +1300,104 @@ body {
     border-left: none;
     border-right: 3px solid var(--accent);
 }
+
+/* ── 14. Phase 5 Ultimate Admin Overhaul Styles ─────────────────────────── */
+
+.operator-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    margin-bottom: 16px;
+    backdrop-filter: blur(10px);
+    transition: var(--transition-smooth);
+}
+
+.operator-profile-card:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--border-glass-light);
+}
+
+.operator-profile-card .avatar {
+    font-size: 20px;
+    background: var(--bg-input);
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-glass-light);
+}
+
+.operator-profile-card .profile-info h4 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.operator-profile-card .profile-info p {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    margin-top: 1px;
+}
+
+.map-layer-control {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    z-index: 1000;
+    display: flex;
+    gap: 4px;
+    background: rgba(10, 14, 26, 0.75);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-md);
+    padding: 4px;
+    backdrop-filter: blur(15px);
+    box-shadow: var(--shadow-main);
+}
+
+.map-layer-btn {
+    padding: 6px 12px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+}
+
+.map-layer-btn:hover {
+    color: white;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.map-layer-btn.active {
+    background: var(--accent);
+    color: white;
+    box-shadow: var(--accent-glow);
+}
+
+.sms-dispatch-panel {
+    background: rgba(16, 185, 129, 0.03);
+    border: 1px solid rgba(16, 185, 129, 0.15);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    margin-bottom: 24px;
+    backdrop-filter: blur(10px);
+}
+
+/* Adjust map view relative elements in RTL */
+[dir="rtl"] .map-layer-control {
+    right: auto;
+    left: 20px;
+}
+
