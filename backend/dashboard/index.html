@@ -94,6 +94,19 @@
             </button>
         </nav>
 
+        <!-- Tactical System Commands -->
+        <div class="live-ticker-widget" style="margin-top: 15px;">
+            <div class="ticker-header" style="background: rgba(239, 68, 68, 0.08); border-bottom-color: rgba(239, 68, 68, 0.15);">
+                <span class="ticker-dot" style="background-color: #ef4444;"></span>
+                <span class="title" style="color: #f87171;" data-en="TACTICAL SYSTEM COMMANDS" data-ar="لوحة التحكم التكتيكية">TACTICAL SYSTEM COMMANDS</span>
+            </div>
+            <div style="padding: 10px; display: flex; flex-direction: column; gap: 8px;">
+                <button class="btn-login" style="margin: 0; padding: 8px; font-size: 11px; background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.3); color: #f87171; border-radius: 6px; cursor: pointer; font-weight: 700; transition: all 0.3s;" onclick="triggerGlobalDispatchAlert()" data-en="🚨 Force Global Dispatch Alarm" data-ar="🚨 إطلاق إنذار طوارئ عام">🚨 Force Global Dispatch Alarm</button>
+                <button class="btn-login" style="margin: 0; padding: 8px; font-size: 11px; background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.3); color: #60a5fa; border-radius: 6px; cursor: pointer; font-weight: 700; transition: all 0.3s;" onclick="broadcastVoiceDirective()" data-en="📢 Broadcast Audio Command" data-ar="📢 بث أمر صوتي للفرق">📢 Broadcast Audio Command</button>
+                <button class="btn-login" style="margin: 0; padding: 8px; font-size: 11px; background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3); color: #34d399; border-radius: 6px; cursor: pointer; font-weight: 700; transition: all 0.3s;" onclick="triggerSystemAudit()" data-en="🔬 Run AI System Diagnostic" data-ar="🔬 إجراء فحص ذاتي للنظام">🔬 Run AI System Diagnostic</button>
+            </div>
+        </div>
+
         <div class="sidebar-footer">
             <!-- Logged-in Operator Profile Card -->
             <div class="operator-profile-card">
