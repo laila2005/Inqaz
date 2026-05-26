@@ -46,6 +46,7 @@ from backend.core.database import (
 )
 from backend.moi_integration.alert_system import AlertSystem, EMERGENCY_SERVICES
 from backend.core.situational_reasoner import SituationalReasoner
+from backend.core.security import validate_mobile_signature
 
 
 # ── Application Bootstrap ────────────────────────────────────────────────────
@@ -159,7 +160,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends()):
 # ── Mobile API Endpoints ─────────────────────────────────────────────────────
 
 @app.post("/api/v1/analyze/crash")
-def analyze_crash(payload: FramePayload):
+def analyze_crash(payload: FramePayload, operator_name: str = Depends(validate_mobile_signature)):
     """
     Driver Mode: Analyze a single dashcam frame for crashes/fires.
 
@@ -208,7 +209,7 @@ def analyze_crash(payload: FramePayload):
 
 
 @app.post("/api/v1/analyze/injury")
-def analyze_injury(payload: FramePayload):
+def analyze_injury(payload: FramePayload, operator_name: str = Depends(validate_mobile_signature)):
     """
     Bystander Mode: Analyze a photo of a potentially injured person.
 
