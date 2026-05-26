@@ -2,33 +2,57 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class InqazTheme {
-  // ── Core Palette ──────────────────────────────────────────────────────
-  static const Color background = Color(0xFF0A0E1A);
-  static const Color surface = Color(0xFF141B2D);
-  static const Color surfaceLight = Color(0xFF1E293B);
-  static const Color cardBorder = Color(0xFF2A3550);
+  // ── Core Premium HSL Palette ──────────────────────────────────────────
+  static const Color background = Color(0xFF070B15);
+  static const Color surface = Color(0xFF0E1326);
+  static const Color surfaceLight = Color(0xFF161E38);
+  static const Color cardBorder = Color(0xFF1E284A);
+  static const Color cardBorderGlow = Color(0xFF2E3D6E);
 
-  // Emergency Colors
-  static const Color primary = Color(0xFFE11D48);       // Rose red — emergency
-  static const Color primaryDark = Color(0xFFBE123C);
-  static const Color accent = Color(0xFF38BDF8);         // Sky blue — info
-  static const Color accentDark = Color(0xFF0EA5E9);
+  // High-Tech Emergency Accent Colors
+  static const Color primary = Color(0xFFEF4444);       // Crimson emergency
+  static const Color primaryDark = Color(0xFFB91C1C);
+  static const Color accent = Color(0xFF6366F1);        // Indigo neon info
+  static const Color accentDark = Color(0xFF4F46E5);
 
-  // Severity Colors
-  static const Color severeMild = Color(0xFF22C55E);     // Green
-  static const Color severeMedium = Color(0xFFF59E0B);   // Amber
-  static const Color severeCritical = Color(0xFFEF4444); // Red
-  static const Color fireBadge = Color(0xFFF97316);      // Orange for fire
+  // Severity Accents
+  static const Color severeMild = Color(0xFF10B981);     // Emerald green
+  static const Color severeMedium = Color(0xFFF59E0B);   // Amber orange
+  static const Color severeCritical = Color(0xFFEF4444); // Crimson red
+  static const Color fireBadge = Color(0xFFF97316);      // Safety orange
 
-  // Status Colors
-  static const Color online = Color(0xFF22C55E);
+  // System Statuses
+  static const Color online = Color(0xFF10B981);
   static const Color offline = Color(0xFFEF4444);
-  static const Color monitoring = Color(0xFFF59E0B);
+  static const Color monitoring = Color(0xFF6366F1);
 
-  // Text
-  static const Color textPrimary = Color(0xFFF1F5F9);
-  static const Color textSecondary = Color(0xFF94A3B8);
-  static const Color textMuted = Color(0xFF64748B);
+  // Font Typography Colors
+  static const Color textPrimary = Color(0xFFF8FAFC);
+  static const Color textSecondary = Color(0xFFC7D2FE);
+  static const Color textMuted = Color(0xFF6366F1);
+  static const Color textDark = Color(0xFF475569);
+
+  // Premium Linear Gradients
+  static const LinearGradient primaryGradient = LinearGradient(
+    colors: [primary, Color(0xFFC084FC)], // Purple crimson glow
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const LinearGradient accentGradient = LinearGradient(
+    colors: [accent, Color(0xFF38BDF8)], // Cyan indigo glow
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const LinearGradient glassGradient = LinearGradient(
+    colors: [rgbaSurface, rgbaSurfaceLight],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const Color rgbaSurface = Color(0x990E1326);
+  static const Color rgbaSurfaceLight = Color(0x66161E38);
 
   /// Get color for a severity score (0-100)
   static Color severityColor(int score) {
@@ -95,7 +119,7 @@ class InqazTheme {
     }
   }
 
-  // ── Theme Data ────────────────────────────────────────────────────────
+  // ── Theme Data Setup ──────────────────────────────────────────────────
   static ThemeData get darkTheme {
     return ThemeData(
       brightness: Brightness.dark,
@@ -107,24 +131,25 @@ class InqazTheme {
       ),
       textTheme: GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme).copyWith(
         headlineLarge: GoogleFonts.cairo(
-          fontSize: 28,
+          fontSize: 30,
+          fontWeight: FontWeight.w900,
+          color: textPrimary,
+          letterSpacing: -0.5,
+        ),
+        headlineMedium: GoogleFonts.cairo(
+          fontSize: 24,
           fontWeight: FontWeight.w800,
           color: textPrimary,
         ),
-        headlineMedium: GoogleFonts.cairo(
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-          color: textPrimary,
-        ),
         titleLarge: GoogleFonts.cairo(
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
           color: textPrimary,
         ),
         titleMedium: GoogleFonts.cairo(
           fontSize: 16,
           fontWeight: FontWeight.w600,
-          color: textPrimary,
+          color: textSecondary,
         ),
         bodyLarge: GoogleFonts.cairo(
           fontSize: 16,
@@ -136,21 +161,21 @@ class InqazTheme {
         ),
         bodySmall: GoogleFonts.cairo(
           fontSize: 12,
-          color: textMuted,
+          color: textDark,
         ),
         labelLarge: GoogleFonts.cairo(
           fontSize: 14,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: textPrimary,
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: background,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
         titleTextStyle: GoogleFonts.cairo(
           fontSize: 20,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w900,
           color: textPrimary,
         ),
       ),
@@ -159,16 +184,18 @@ class InqazTheme {
           backgroundColor: primary,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.w800),
+          elevation: 4,
+          shadowColor: primary.withOpacity(0.3),
         ),
       ),
       cardTheme: CardThemeData(
         color: surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: cardBorder, width: 1),
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: cardBorder, width: 1.5),
         ),
       ),
     );

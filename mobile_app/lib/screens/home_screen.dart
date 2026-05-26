@@ -26,124 +26,187 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            children: [
-              const SizedBox(height: 20),
-
-              // Connection status
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: ConnectionIndicator(),
-              ),
-
-              const Spacer(flex: 1),
-
-              // Logo & Title
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [InqazTheme.primary, InqazTheme.primaryDark],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: InqazTheme.primary.withOpacity(0.4),
-                      blurRadius: 20,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: const Icon(Icons.health_and_safety, size: 40, color: Colors.white),
-              ).animate().scale(duration: 600.ms, curve: Curves.elasticOut),
-
-              const SizedBox(height: 20),
-
-              Text(
-                'إنقاذ',
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  fontSize: 38,
-                  fontWeight: FontWeight.w800,
-                  color: InqazTheme.textPrimary,
-                ),
-              ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.2),
-
-              const SizedBox(height: 6),
-
-              Text(
-                'Emergency AI System',
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: InqazTheme.accent,
-                  fontWeight: FontWeight.w500,
-                ),
-              ).animate().fadeIn(delay: 200.ms, duration: 500.ms),
-
-              const SizedBox(height: 8),
-
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: InqazTheme.monitoring.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: InqazTheme.monitoring.withOpacity(0.3)),
-                ),
-                child: Text(
-                  'Simulation Mode',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: InqazTheme.monitoring,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ).animate().fadeIn(delay: 400.ms),
-
-              const Spacer(flex: 1),
-
-              // Mode Cards
-              _ModeCard(
-                title: 'Driver Mode',
-                subtitle: 'كشف الحوادث تلقائياً من الـ Dashcam',
-                icon: Icons.directions_car_filled,
-                color: InqazTheme.accent,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => DriverModeScreen(cameras: widget.cameras)),
-                ),
-              ).animate().fadeIn(delay: 300.ms, duration: 500.ms).slideX(begin: 0.1),
-
-              const SizedBox(height: 16),
-
-              _ModeCard(
-                title: 'Bystander Mode',
-                subtitle: 'تقييم فوري للإصابات بالكاميرا',
-                icon: Icons.person_search,
-                color: InqazTheme.primary,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => BystanderModeScreen(cameras: widget.cameras)),
-                ),
-              ).animate().fadeIn(delay: 450.ms, duration: 500.ms).slideX(begin: 0.1),
-
-              const Spacer(flex: 1),
-
-              // Emergency numbers footer
-              TextButton.icon(
-                onPressed: () => _showEmergencyNumbers(context),
-                icon: const Icon(Icons.phone, size: 16, color: InqazTheme.textMuted),
-                label: const Text(
-                  'أرقام الطوارئ المصرية',
-                  style: TextStyle(color: InqazTheme.textMuted, fontSize: 13),
-                ),
-              ).animate().fadeIn(delay: 600.ms),
-
-              const SizedBox(height: 16),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF070B15),
+              Color(0xFF0F152D),
             ],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              children: [
+                const SizedBox(height: 24),
+
+                // Connection status with slide in animation
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConnectionIndicator(),
+                ).animate().fadeIn(duration: 400.ms).slideX(begin: -0.1),
+
+                const Spacer(flex: 1),
+
+                // Premium Glowing Brand Logo Halo
+                Container(
+                  width: 90,
+                  height: 90,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: InqazTheme.primaryGradient,
+                    boxShadow: [
+                      BoxShadow(
+                        color: InqazTheme.primary.withOpacity(0.4),
+                        blurRadius: 30,
+                        spreadRadius: 4,
+                      ),
+                      BoxShadow(
+                        color: Colors.purple.withOpacity(0.2),
+                        blurRadius: 15,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.health_and_safety_rounded,
+                    size: 46,
+                    color: Colors.white,
+                  ),
+                ).animate().scale(duration: 700.ms, curve: Curves.elasticOut),
+
+                const SizedBox(height: 24),
+
+                // Unified Title Logo
+                Text(
+                  'إنقاذ',
+                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                    fontSize: 42,
+                    fontWeight: FontWeight.w900,
+                    color: InqazTheme.textPrimary,
+                    shadows: [
+                      Shadow(
+                        color: InqazTheme.primary.withOpacity(0.3),
+                        blurRadius: 15,
+                      ),
+                    ],
+                  ),
+                ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.15),
+
+                const SizedBox(height: 6),
+
+                Text(
+                  'Egypt Highway Emergency AI',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: InqazTheme.textSecondary,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                  ),
+                ).animate().fadeIn(delay: 200.ms, duration: 500.ms),
+
+                const SizedBox(height: 10),
+
+                // High-End Simulation Indicator Pill
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: InqazTheme.severeMedium.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: InqazTheme.severeMedium.withOpacity(0.3),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: InqazTheme.severeMedium,
+                        ),
+                      ).animate(onPlay: (c) => c.repeat()).fadeOut(duration: 1.seconds),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Simulation Active',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: InqazTheme.severeMedium,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ).animate().fadeIn(delay: 350.ms),
+
+                const Spacer(flex: 1),
+
+                // ── Driver Mode Card (Frosted Blue) ─────────────────────────
+                _ModeCard(
+                  title: 'Driver Mode',
+                  subtitle: 'كشف الحوادث تلقائياً من الـ Dashcam',
+                  icon: Icons.directions_car_filled_rounded,
+                  color: InqazTheme.accent,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => DriverModeScreen(cameras: widget.cameras)),
+                  ),
+                ).animate().fadeIn(delay: 250.ms, duration: 600.ms).slideY(begin: 0.1),
+
+                const SizedBox(height: 16),
+
+                // ── Bystander Mode Card (Frosted Crimson) ────────────────────
+                _ModeCard(
+                  title: 'Bystander Mode',
+                  subtitle: 'تقييم فوري للإصابات بالكاميرا',
+                  icon: Icons.person_search_rounded,
+                  color: InqazTheme.primary,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => BystanderModeScreen(cameras: widget.cameras)),
+                  ),
+                ).animate().fadeIn(delay: 400.ms, duration: 600.ms).slideY(begin: 0.1),
+
+                const Spacer(flex: 1),
+
+                // Interactive Emergency Hotline Sheet launcher
+                InkWell(
+                  onTap: () => _showEmergencyNumbers(context),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.phone_in_talk_rounded,
+                          size: 16,
+                          color: InqazTheme.textSecondary,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'أرقام الطوارئ المصرية',
+                          style: TextStyle(
+                            color: InqazTheme.textSecondary.withOpacity(0.8),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ).animate().fadeIn(delay: 550.ms),
+
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
@@ -153,33 +216,41 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showEmergencyNumbers(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: InqazTheme.surface,
+      backgroundColor: InqazTheme.background,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
+      barrierColor: Colors.black.withOpacity(0.6),
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: InqazTheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: InqazTheme.cardBorder, width: 1.5),
+        ),
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 40, height: 4,
+              width: 50,
+              height: 5,
               decoration: BoxDecoration(
                 color: InqazTheme.cardBorder,
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(3),
               ),
             ),
             const SizedBox(height: 20),
             Text(
               'أرقام الطوارئ المصرية',
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w900,
+              ),
             ),
             const SizedBox(height: 20),
-            _emergencyRow('122', 'الشرطة', Icons.local_police, InqazTheme.accent),
-            _emergencyRow('123', 'الإسعاف', Icons.local_hospital, InqazTheme.primary),
-            _emergencyRow('128', 'المرور', Icons.traffic, InqazTheme.monitoring),
-            _emergencyRow('180', 'الحماية المدنية (الإطفاء)', Icons.local_fire_department, InqazTheme.fireBadge),
-            _emergencyRow('126', 'شرطة السياحة', Icons.shield, InqazTheme.textSecondary),
+            _emergencyRow('123', 'الإسعاف', Icons.local_hospital_rounded, InqazTheme.primary),
+            _emergencyRow('122', 'الشرطة', Icons.local_police_rounded, InqazTheme.accent),
+            _emergencyRow('180', 'المطافئ (الحماية المدنية)', Icons.local_fire_department_rounded, InqazTheme.fireBadge),
+            _emergencyRow('128', 'شرطة المرور', Icons.traffic_rounded, InqazTheme.severeMedium),
             const SizedBox(height: 16),
           ],
         ),
@@ -190,44 +261,60 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _emergencyRow(String number, String name, IconData icon, Color color) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.04),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withOpacity(0.15), width: 1),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: color, size: 24),
             ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              number,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: color,
-                letterSpacing: 2,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                name,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: InqazTheme.textPrimary,
+                ),
               ),
             ),
-          ),
-        ],
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: color.withOpacity(0.2), width: 1.5),
+              ),
+              child: Text(
+                number,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: color,
+                  letterSpacing: 2,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Premium mode selection card with glow effect.
+/// Premium selection card with frosted glass background and glowing borders.
 class _ModeCard extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -245,28 +332,49 @@ class _ModeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: InqazTheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withOpacity(0.3), width: 1.5),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              InqazTheme.surface,
+              InqazTheme.surface.withOpacity(0.7),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: color.withOpacity(0.25),
+            width: 1.5,
+          ),
           boxShadow: [
-            BoxShadow(color: color.withOpacity(0.08), blurRadius: 16, spreadRadius: 1),
+            BoxShadow(
+              color: color.withOpacity(0.05),
+              blurRadius: 16,
+              spreadRadius: 1,
+            ),
           ],
         ),
         child: Row(
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: 60,
+              height: 60,
               decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(14),
+                gradient: LinearGradient(
+                  colors: [
+                    color.withOpacity(0.15),
+                    color.withOpacity(0.05),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: color.withOpacity(0.2), width: 1),
               ),
-              child: Icon(icon, size: 30, color: color),
+              child: Icon(icon, size: 32, color: color),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -276,23 +384,28 @@ class _ModeCard extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
                       color: color,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
                     subtitle,
                     style: const TextStyle(
                       fontSize: 13,
                       color: InqazTheme.textSecondary,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.arrow_back_ios_new, color: color.withOpacity(0.5), size: 18),
+            Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: color.withOpacity(0.6),
+              size: 16,
+            ),
           ],
         ),
       ),
