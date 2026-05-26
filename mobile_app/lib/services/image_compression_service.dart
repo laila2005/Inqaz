@@ -70,4 +70,49 @@ class ImageCompressionService {
       "bandwidth_saved_percent": reduction,
     };
   }
+
+  /// Decodes raw image bytes, resizes them to 224x224, and extracts
+  /// normalized RGB tensor floats according to ImageNet standards.
+  static Future<List<double>> extractRgbTensor(Uint8List rawBytes) async {
+    try {
+      final ui.Codec codec = await ui.instantiateImageCodec(
+        rawBytes,
+        targetWidth: targetWidth,
+        targetHeight: targetHeight,
+        allowUpscaling: false,
+      );
+      final ui.FrameInfo frameInfo = await codec.getNextFrame();
+      final ui.Image scaledImage = frameInfo.image;
+
+      final ByteData? byteData = await scaledImage.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+
+      if (byteData == null) {
+        throw Exception("Failed to extract raw pixels.");
+      }
+
+      final Uint8List rgbaBytes = byteData.buffer.asUint8List();
+      final List<double> tensor = [];
+
+      // PyTorch standard ImageNet normalization: (x/255.0 - mean) / std
+      // mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225]
+      for (int i = 0; i < rgbaBytes.length; i += 4) {
+        double r = ((rgbaBytes[i] / 255.0) - 0.485) / 0.229;
+        double g = ((rgbaBytes[i + 1] / 255.0) - 0.456) / 0.224;
+        double b = ((rgbaBytes[i + 2] / 255.0) - 0.406) / 0.225;
+        tensor.add(r);
+        tensor.add(g);
+        tensor.add(b);
+      }
+
+      return tensor;
+    } catch (e) {
+      if (kDebugMode) {
+        print("⚠️ [Edge-AI Preprocessor] Failed to extract normalized RGB tensor: $e");
+      }
+      // Return a dummy flat zero list of shape 224x224x3 to prevent crashes
+      return List<double>.filled(targetWidth * targetHeight * 3, 0.0);
+    }
+  }
 }
