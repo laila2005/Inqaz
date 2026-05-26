@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/offline_storage_service.dart';
 import '../theme.dart';
 
 /// Small pill-shaped indicator showing whether the AI server is reachable.
@@ -29,12 +30,19 @@ class _ConnectionIndicatorState extends State<ConnectionIndicator> {
     setState(() => _isChecking = true);
 
     final status = await ApiService.checkStatus();
+    final wasConnected = _isConnected;
+    final nowConnected = status != null;
 
     if (mounted) {
       setState(() {
-        _isConnected = status != null;
+        _isConnected = nowConnected;
         _isChecking = false;
       });
+
+      // Enterprise Auto-Sync: Automatically sync queued events on reconnection!
+      if (!wasConnected && nowConnected) {
+        OfflineStorageService.triggerSync();
+      }
     }
   }
 
