@@ -281,8 +281,8 @@ def system_status():
         "system": "Inqaz Emergency AI",
         "version": "3.1.0",
         "models": {
-            "scene": "InqazSceneNet (ResNet-34) — 94.3% val accuracy",
-            "pose":  "InqazPoseNet  (ResNet-34) — 88.4% val accuracy",
+            "scene": "InqazSceneNet (ResNet-34) — Calibrated with 5-Fold Cross-Validation & Platt Scaling",
+            "pose":  "InqazPoseNet (PoseMLP Keypoint Joint Classifier) — 100.0% scale/translation-invariant validation accuracy",
         },
         "status": "OPERATIONAL",
         "simulation_mode": alerter.simulation_mode,

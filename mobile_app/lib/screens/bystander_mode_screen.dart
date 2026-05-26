@@ -5,6 +5,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../theme.dart';
 import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/image_compression_service.dart';
+import '../services/offline_storage_service.dart';
 import '../models/analysis_result.dart';
 import '../widgets/severity_gauge.dart';
 import '../widgets/ai_breakdown_card.dart';
@@ -58,28 +60,47 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
     try {
       final image = await _camera.takePicture();
       final bytes = await image.readAsBytes();
-      final base64Img = base64Encode(bytes);
+      
+      // Bandwidth Optimization: Scale and compress frame locally
+      final compressedBase64 = await ImageCompressionService.scaleAndCompressFrame(bytes);
 
       final response = await ApiService.analyzeInjury(
-        base64Img,
+        compressedBase64,
         gpsLat: LocationService.lastLat,
         gpsLon: LocationService.lastLon,
       );
 
       if (mounted) {
-        setState(() {
-          _result = response.analysis;
-          _error = response.error;
-        });
-
-        // If dispatch was triggered, show dispatch screen
-        if (response.hasDispatch) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => DispatchScreen(dispatch: response.dispatch!),
-            ),
+        if (response.hasError) {
+          // Offline Triage Sync: Queue incident locally when offline
+          await OfflineStorageService.queueIncident(
+            mode: 'injury',
+            base64Image: compressedBase64,
+            lat: LocationService.lastLat,
+            lon: LocationService.lastLon,
           );
+          
+          setState(() {
+            _error = 'تم حفظ البلاغ محلياً لعدم توفر شبكة. سيتم الإرسال تلقائياً فور عودة الاتصال.';
+          });
+        } else {
+          setState(() {
+            _result = response.analysis;
+            _error = null;
+          });
+
+          // Trigger background sync loop in case any previous requests are queued
+          OfflineStorageService.triggerSync();
+
+          // If dispatch was triggered, show dispatch screen
+          if (response.hasDispatch) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => DispatchScreen(dispatch: response.dispatch!),
+              ),
+            );
+          }
         }
       }
     } catch (e) {

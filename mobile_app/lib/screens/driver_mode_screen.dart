@@ -6,6 +6,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../theme.dart';
 import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/image_compression_service.dart';
+import '../services/offline_storage_service.dart';
 import '../models/analysis_result.dart';
 import '../widgets/severity_gauge.dart';
 import '../widgets/ai_breakdown_card.dart';
@@ -62,31 +64,51 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
     try {
       final image = await _camera.takePicture();
       final bytes = await image.readAsBytes();
-      final base64Img = base64Encode(bytes);
+      
+      // Bandwidth Optimization: Pre-scale and compress image locally
+      final compressedBase64 = await ImageCompressionService.scaleAndCompressFrame(bytes);
 
       final response = await ApiService.analyzeCrash(
-        base64Img,
+        compressedBase64,
         gpsLat: LocationService.lastLat,
         gpsLon: LocationService.lastLon,
       );
 
       if (mounted) {
-        setState(() {
-          _framesSent++;
-          _error = response.error;
-          _result = response.analysis;
-        });
+        if (response.hasError) {
+          // Offline Incident Triage: Cache locally when internet fails
+          await OfflineStorageService.queueIncident(
+            mode: 'crash',
+            base64Image: compressedBase64,
+            lat: LocationService.lastLat,
+            lon: LocationService.lastLon,
+          );
+          
+          setState(() {
+            _framesSent++;
+            _error = 'تم حفظ لقطة الحادث محلياً لعدم توفر شبكة. سيتم الإرسال تلقائياً فور عودة الاتصال.';
+          });
+        } else {
+          setState(() {
+            _framesSent++;
+            _error = null;
+            _result = response.analysis;
+          });
 
-        // If emergency confirmed, navigate to dispatch screen
-        if (response.hasDispatch && response.analysis.confirmedEmergency) {
-          _timer?.cancel();
-          if (mounted) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => DispatchScreen(dispatch: response.dispatch!),
-              ),
-            );
+          // Trigger auto-sync for any pending queued reports in background
+          OfflineStorageService.triggerSync();
+
+          // If emergency confirmed, navigate to dispatch screen
+          if (response.hasDispatch && response.analysis.confirmedEmergency) {
+            _timer?.cancel();
+            if (mounted) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DispatchScreen(dispatch: response.dispatch!),
+                ),
+              );
+            }
           }
         }
       }
