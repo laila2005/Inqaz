@@ -45,6 +45,7 @@ from backend.core.database import (
     add_incident_notes, get_analytics, get_activity_log,
 )
 from backend.moi_integration.alert_system import AlertSystem, EMERGENCY_SERVICES
+from backend.core.situational_reasoner import SituationalReasoner
 
 
 # ── Application Bootstrap ────────────────────────────────────────────────────
@@ -186,7 +187,22 @@ def analyze_crash(payload: FramePayload):
             dispatch_report = alerter.dispatch(validated_result, (payload.gps_lat, payload.gps_lon), image_base64=payload.image_base64)
             frame_buffer.crash_buffer.clear()
 
-        return {"analysis": validated_result, "dispatch": dispatch_report}
+        # Generate smart situational reasoning brief (Google Cam style)
+        mci_triage = validated_result.get("mci_triage", {"red": 0, "yellow": 0, "green": 1, "black": 0})
+        scene_class = validated_result.get("top_prediction", "normal")
+        
+        reasoning = SituationalReasoner.analyze_situation(
+            scene_class=scene_class,
+            scene_confidence=validated_result.get("top_confidence", 0.0),
+            mci_triage=mci_triage,
+            location_meta={"lat": payload.gps_lat, "lon": payload.gps_lon}
+        )
+
+        return {
+            "analysis": validated_result,
+            "dispatch": dispatch_report,
+            "situational_reasoning": reasoning
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -212,7 +228,22 @@ def analyze_injury(payload: FramePayload):
             dispatch_report = alerter.dispatch_injury(validated_result, (payload.gps_lat, payload.gps_lon), image_base64=payload.image_base64)
             frame_buffer.injury_buffer.clear()
 
-        return {"analysis": validated_result, "dispatch": dispatch_report}
+        # Generate smart situational reasoning brief (Google Cam style)
+        mci_triage = validated_result.get("mci_triage", {"red": 0, "yellow": 0, "green": 1, "black": 0})
+        scene_class = validated_result.get("pose_class", "upright")
+        
+        reasoning = SituationalReasoner.analyze_situation(
+            scene_class=scene_class,
+            scene_confidence=validated_result.get("pose_confidence", 0.0) * 100.0,
+            mci_triage=mci_triage,
+            location_meta={"lat": payload.gps_lat, "lon": payload.gps_lon}
+        )
+
+        return {
+            "analysis": validated_result,
+            "dispatch": dispatch_report,
+            "situational_reasoning": reasoning
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
