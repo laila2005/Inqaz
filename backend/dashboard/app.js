@@ -16,6 +16,8 @@ let incidentMap = null;
 let mapMarkers = [];
 let typeChart = null;
 let trendChart = null;
+let wsReconnectDelay = 1000; // Start with 1 second backoff
+const MAX_WS_RECONNECT_DELAY = 30000; // Cap at 30 seconds
 
 // ── Authentication ────────────────────────────────────────────────────────────
 
@@ -130,12 +132,25 @@ function initTabs() {
 
 function initWebSocket() {
     const indicator = document.getElementById('ws-indicator');
+    if (!indicator) return;
 
     try {
         const token = localStorage.getItem('inqaz_token');
+        if (!token) {
+            indicator.className = 'ws-indicator disconnected';
+            indicator.innerHTML = '<span class="ws-dot"></span> Unauthenticated';
+            return;
+        }
+
+        // Close any active connection before opening a new one
+        if (wsConnection) {
+            try { wsConnection.close(); } catch (_) {}
+        }
+
         wsConnection = new WebSocket(`${WS_URL}?token=${token}`);
 
         wsConnection.onopen = () => {
+            wsReconnectDelay = 1000; // Reset backoff delay on successful connection
             indicator.className = 'ws-indicator connected';
             indicator.innerHTML = '<span class="ws-dot"></span> Live';
         };
@@ -149,14 +164,18 @@ function initWebSocket() {
 
         wsConnection.onclose = () => {
             indicator.className = 'ws-indicator disconnected';
-            indicator.innerHTML = '<span class="ws-dot"></span> Offline';
-            // Reconnect after 5 seconds
-            setTimeout(initWebSocket, 5000);
+            indicator.innerHTML = `<span class="ws-dot"></span> Reconnecting in ${wsReconnectDelay / 1000}s...`;
+            
+            // Exponential Backoff Reconnect
+            setTimeout(() => {
+                wsReconnectDelay = Math.min(wsReconnectDelay * 2, MAX_WS_RECONNECT_DELAY);
+                initWebSocket();
+            }, wsReconnectDelay);
         };
 
         wsConnection.onerror = () => {
             indicator.className = 'ws-indicator disconnected';
-            indicator.innerHTML = '<span class="ws-dot"></span> Error';
+            indicator.innerHTML = '<span class="ws-dot"></span> Connection Error';
         };
     } catch (e) {
         indicator.className = 'ws-indicator disconnected';
