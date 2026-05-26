@@ -151,42 +151,143 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_forward_ios, color: Colors.white),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Bystander Mode', style: TextStyle(color: Colors.white)),
+        title: const Text('Bystander Mode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
       ),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Camera
-          CameraPreview(_camera),
+          // ── Camera Preview and Glowing Overlays ─────────────────────────────
+          Stack(
+            fit: StackFit.expand,
+            children: [
+              CameraPreview(_camera),
+
+              // Glowing Neon Corner Framing Target brackets
+              Center(
+                child: SizedBox(
+                  width: 250,
+                  height: 250,
+                  child: Stack(
+                    children: [
+                      // Top Left Corner
+                      Positioned(
+                        top: 0, left: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: InqazTheme.primary, width: 4),
+                              left: BorderSide(color: InqazTheme.primary, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Top Right Corner
+                      Positioned(
+                        top: 0, right: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: InqazTheme.primary, width: 4),
+                              right: BorderSide(color: InqazTheme.primary, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Bottom Left Corner
+                      Positioned(
+                        bottom: 0, left: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: InqazTheme.primary, width: 4),
+                              left: BorderSide(color: InqazTheme.primary, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Bottom Right Corner
+                      Positioned(
+                        bottom: 0, right: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: InqazTheme.primary, width: 4),
+                              right: BorderSide(color: InqazTheme.primary, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Animated Scanning Horizontal Bar (pulsing vertically)
+              Center(
+                child: SizedBox(
+                  width: 250,
+                  height: 250,
+                  child: Stack(
+                    children: [
+                      Container(
+                        alignment: Alignment.topCenter,
+                        child: Container(
+                          width: 240,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: InqazTheme.primary,
+                            boxShadow: [
+                              BoxShadow(
+                                color: InqazTheme.primary.withOpacity(0.8),
+                                blurRadius: 10,
+                                spreadRadius: 3,
+                              ),
+                            ],
+                          ),
+                        ).animate(onPlay: (c) => c.repeat(reverse: true))
+                         .slideY(begin: 0.05, end: 78.0, duration: 2.seconds, curve: Curves.easeInOut),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
 
           // Processing overlay
           if (_isProcessing)
             Container(
-              color: Colors.black.withOpacity(0.7),
+              color: Colors.black.withOpacity(0.75),
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const CircularProgressIndicator(color: InqazTheme.primary, strokeWidth: 3),
+                    const CircularProgressIndicator(color: InqazTheme.primary, strokeWidth: 4),
                     const SizedBox(height: 24),
-                    Text(
+                    const Text(
                       'جاري التحليل بالـ AI...',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 18,
                         color: InqazTheme.textPrimary,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      'CLIP ViT-B/32',
+                    const Text(
+                      'InqazPoseNet Telemetry',
                       style: TextStyle(
                         fontSize: 12,
-                        color: InqazTheme.textMuted,
+                        color: InqazTheme.textSecondary,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
@@ -205,20 +306,20 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
               right: 20,
               left: 20,
               child: Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: InqazTheme.severeCritical.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: InqazTheme.severeCritical.withOpacity(0.4)),
+                  color: InqazTheme.severeCritical.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: InqazTheme.severeCritical.withOpacity(0.4), width: 1.5),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.warning_amber, color: InqazTheme.severeCritical, size: 20),
+                    const Icon(Icons.warning_amber_rounded, color: InqazTheme.severeCritical, size: 22),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         _error!,
-                        style: const TextStyle(fontSize: 13, color: InqazTheme.severeCritical),
+                        style: const TextStyle(fontSize: 13, color: InqazTheme.severeCritical, fontWeight: FontWeight.w700),
                       ),
                     ),
                   ],
@@ -236,15 +337,22 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'وجّه الكاميرا ناحية المصاب واضغط Scan',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.white.withOpacity(0.8),
-                        fontWeight: FontWeight.w500,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.6),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'وجّه الكاميرا ناحية المصاب واضغط Scan',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.white.withOpacity(0.9),
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     GestureDetector(
                       onTap: _captureAndAnalyze,
                       child: Container(
@@ -257,11 +365,11 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
                             BoxShadow(
                               color: InqazTheme.primary.withOpacity(0.5),
                               blurRadius: 20,
-                              spreadRadius: 2,
+                              spreadRadius: 3,
                             ),
                           ],
                         ),
-                        child: const Icon(Icons.camera_alt, size: 36, color: Colors.white),
+                        child: const Icon(Icons.camera_alt_rounded, size: 36, color: Colors.white),
                       ),
                     ).animate().scale(duration: 400.ms, curve: Curves.elasticOut),
                   ],
@@ -278,47 +386,48 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
     final color = InqazTheme.severityColor(result.severityScore);
 
     return Container(
-      color: InqazTheme.background.withOpacity(0.95),
+      color: InqazTheme.background.withOpacity(0.96),
       child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [
-              const SizedBox(height: 60),
+              const SizedBox(height: 40),
 
               // Prediction badge
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.15),
+                  color: color.withOpacity(0.12),
                   borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: color.withOpacity(0.4)),
+                  border: Border.all(color: color.withOpacity(0.4), width: 1.5),
                 ),
                 child: Text(
                   InqazTheme.predictionArabic(result.topPrediction),
                   style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
                     color: color,
                   ),
                 ),
               ).animate().fadeIn(duration: 400.ms).scale(begin: const Offset(0.8, 0.8)),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 28),
 
               // Severity gauge
               SeverityGauge(
                 score: result.severityScore,
                 tier: result.tier,
-                size: 180,
+                size: 190,
               ).animate().fadeIn(delay: 200.ms, duration: 500.ms),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
 
               Text(
                 'الثقة: ${result.topConfidence.toStringAsFixed(1)}%',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 14,
+                  fontWeight: FontWeight.w700,
                   color: InqazTheme.textSecondary,
                 ),
               ),
@@ -337,20 +446,20 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: InqazTheme.severeCritical.withOpacity(0.1),
+                    color: InqazTheme.severeCritical.withOpacity(0.08),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: InqazTheme.severeCritical.withOpacity(0.4)),
+                    border: Border.all(color: InqazTheme.severeCritical.withOpacity(0.4), width: 1.5),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.notification_important, color: InqazTheme.severeCritical, size: 24),
+                      const Icon(Icons.notification_important_rounded, color: InqazTheme.severeCritical, size: 26),
                       const SizedBox(width: 12),
-                      Expanded(
+                      const Expanded(
                         child: Text(
                           'تم إرسال إنذار لخدمات الطوارئ',
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                             color: InqazTheme.severeCritical,
                           ),
                         ),
@@ -368,11 +477,12 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: _resetScan,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Rescan'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: InqazTheme.surfaceLight,
                         foregroundColor: InqazTheme.textPrimary,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
                     ),
                   ),
@@ -380,8 +490,11 @@ class _BystanderModeScreenState extends State<BystanderModeScreen> {
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.home),
+                      icon: const Icon(Icons.home_rounded),
                       label: const Text('Home'),
+                      style: ElevatedButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
                     ),
                   ),
                 ],

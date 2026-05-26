@@ -156,17 +156,117 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_forward_ios, color: Colors.white),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Driver Mode', style: TextStyle(color: Colors.white)),
+        title: const Text('Driver Mode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
       ),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Camera feed
-          CameraPreview(_camera),
+          // ── Camera Feed with Glowing Overlays ──────────────────────────────
+          Stack(
+            fit: StackFit.expand,
+            children: [
+              CameraPreview(_camera),
+
+              // Glowing Neon Corner Framing Target brackets (Cyan/Indigo)
+              Center(
+                child: SizedBox(
+                  width: 250,
+                  height: 250,
+                  child: Stack(
+                    children: [
+                      // Top Left Corner
+                      Positioned(
+                        top: 0, left: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: InqazTheme.accent, width: 4),
+                              left: BorderSide(color: InqazTheme.accent, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Top Right Corner
+                      Positioned(
+                        top: 0, right: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: InqazTheme.accent, width: 4),
+                              right: BorderSide(color: InqazTheme.accent, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Bottom Left Corner
+                      Positioned(
+                        bottom: 0, left: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: InqazTheme.accent, width: 4),
+                              left: BorderSide(color: InqazTheme.accent, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Bottom Right Corner
+                      Positioned(
+                        bottom: 0, right: 0,
+                        child: Container(
+                          width: 24, height: 24,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: InqazTheme.accent, width: 4),
+                              right: BorderSide(color: InqazTheme.accent, width: 4),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Animated Scanning Horizontal Bar (pulsing vertically)
+              Center(
+                child: SizedBox(
+                  width: 250,
+                  height: 250,
+                  child: Stack(
+                    children: [
+                      Container(
+                        alignment: Alignment.topCenter,
+                        child: Container(
+                          width: 240,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: InqazTheme.accent,
+                            boxShadow: [
+                              BoxShadow(
+                                color: InqazTheme.accent.withOpacity(0.8),
+                                blurRadius: 10,
+                                spreadRadius: 3,
+                              ),
+                            ],
+                          ),
+                        ).animate(onPlay: (c) => c.repeat(reverse: true))
+                         .slideY(begin: 0.05, end: 78.0, duration: 2.seconds, curve: Curves.easeInOut),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
 
           // Dark gradient overlay
           Container(
@@ -191,22 +291,22 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
             right: 20,
             left: 20,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: color.withOpacity(0.4)),
+                color: color.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: color.withOpacity(0.4), width: 1.5),
               ),
               child: Row(
                 children: [
                   Icon(
                     _result.topPrediction.contains('FIRE')
-                        ? Icons.local_fire_department
+                        ? Icons.local_fire_department_rounded
                         : _result.topPrediction.contains('CRASH')
-                            ? Icons.car_crash
-                            : Icons.check_circle,
+                            ? Icons.car_crash_rounded
+                            : Icons.check_circle_rounded,
                     color: color,
-                    size: 22,
+                    size: 24,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -217,29 +317,29 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
                           InqazTheme.predictionArabic(_result.topPrediction),
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             color: color,
                           ),
                         ),
                         Text(
                           'الثقة: ${_result.topConfidence.toStringAsFixed(1)}%',
-                          style: TextStyle(fontSize: 12, color: color.withOpacity(0.8)),
+                          style: TextStyle(fontSize: 12, color: color.withOpacity(0.85), fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
                   ),
                   if (_isProcessing)
                     SizedBox(
-                      width: 16,
-                      height: 16,
+                      width: 18,
+                      height: 18,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2,
+                        strokeWidth: 2.5,
                         color: color,
                       ),
                     ),
                 ],
               ),
-            ).animate(target: _framesSent > 0 ? 1 : 0).fadeIn(duration: 300.ms),
+            ),
           ),
 
           // Bottom: Full analysis panel
@@ -250,9 +350,9 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
               decoration: BoxDecoration(
-                color: InqazTheme.background.withOpacity(0.95),
+                color: InqazTheme.background.withOpacity(0.96),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(top: BorderSide(color: color.withOpacity(0.3), width: 1)),
+                border: Border(top: BorderSide(color: color.withOpacity(0.3), width: 1.5)),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -263,31 +363,31 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
                       SeverityGauge(
                         score: _result.severityScore,
                         tier: _result.tier,
-                        size: 100,
+                        size: 110,
                       ),
                       const SizedBox(width: 20),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Crash Detection',
+                            const Text(
+                              'Dashcam AI Stream',
                               style: TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                                 color: InqazTheme.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 6),
                             _StatusRow(
-                              icon: Icons.videocam,
-                              label: 'Frames',
+                              icon: Icons.videocam_rounded,
+                              label: 'Frames Processed',
                               value: '$_framesSent',
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 6),
                             _StatusRow(
-                              icon: Icons.shield,
-                              label: 'Status',
+                              icon: Icons.shield_rounded,
+                              label: 'System Status',
                               value: _multiFrameArabic(_result.multiFrameStatus),
                               color: _result.confirmedEmergency
                                   ? InqazTheme.severeCritical
@@ -303,19 +403,20 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: InqazTheme.severeCritical.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
+                        color: InqazTheme.severeCritical.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: InqazTheme.severeCritical.withOpacity(0.2), width: 1),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.warning_amber, color: InqazTheme.severeCritical, size: 18),
+                          const Icon(Icons.warning_amber_rounded, color: InqazTheme.severeCritical, size: 18),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               _error!,
-                              style: const TextStyle(fontSize: 12, color: InqazTheme.severeCritical),
+                              style: const TextStyle(fontSize: 12, color: InqazTheme.severeCritical, fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
@@ -325,7 +426,7 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
 
                   // AI Breakdown
                   if (_result.allScores.isNotEmpty) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     AiBreakdownCard(scores: _result.allScores),
                   ],
                 ],
@@ -342,7 +443,7 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
       case 'COLLECTING_DATA':
         return 'جمع البيانات';
       case 'MONITORING':
-        return 'مراقبة';
+        return 'مراقبة الطرق';
       case 'EMERGENCY_CONFIRMED':
         return 'حالة طوارئ مؤكدة!';
       default:
@@ -372,13 +473,13 @@ class _StatusRow extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           '$label: ',
-          style: const TextStyle(fontSize: 12, color: InqazTheme.textMuted),
+          style: const TextStyle(fontSize: 12, color: InqazTheme.textMuted, fontWeight: FontWeight.w700),
         ),
         Text(
           value,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
             color: color ?? InqazTheme.textSecondary,
           ),
         ),
