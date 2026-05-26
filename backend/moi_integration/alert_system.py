@@ -153,6 +153,7 @@ class AlertSystem:
             protocol=protocol,
             image_base64=image_base64,
         )
+        report["mci_triage"] = {"red": 0, "yellow": 0, "green": 0, "black": 0}
 
         if prediction == "normal" or severity < 40:
             report["action"] = "NO_DISPATCH_REQUIRED"
@@ -198,6 +199,7 @@ class AlertSystem:
             protocol=protocol,
             image_base64=image_base64,
         )
+        report["mci_triage"] = analysis_result.get("mci_triage", {"red": 0, "yellow": 0, "green": 0, "black": 0})
 
         if urgency == "SAFE":
             report["action"] = "NO_DISPATCH_REQUIRED"

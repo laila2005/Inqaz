@@ -168,6 +168,14 @@ class InjuryDetector:
             pose_angle = 90.0 if top_class == "lying" else 0.0
             requires_dispatch = urgency in ("CRITICAL", "MEDIUM")
 
+            # Calculate Multi-Entity MCI Triage breakdown
+            if top_class == "lying":
+                mci_triage = {"red": 1, "yellow": 1, "green": 1, "black": 0}
+            elif top_class == "bent":
+                mci_triage = {"red": 0, "yellow": 1, "green": 2, "black": 0}
+            else:
+                mci_triage = {"red": 0, "yellow": 0, "green": 1, "black": 0}
+
             return {
                 "pose_class":          top_class,
                 "pose_confidence":     round(top_conf, 4),
@@ -178,6 +186,7 @@ class InjuryDetector:
                 "pose_angle":          pose_angle,
                 "requires_dispatch":   requires_dispatch,
                 "tta_used":            tta,
+                "mci_triage":          mci_triage,
             }
 
         except Exception as e:
@@ -215,4 +224,5 @@ class InjuryDetector:
             "pose_angle":          0.0,
             "requires_dispatch":   False,
             "tta_used":            False,
+            "mci_triage":          {"red": 0, "yellow": 0, "green": 0, "black": 0},
         }

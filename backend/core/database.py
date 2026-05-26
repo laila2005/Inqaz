@@ -51,7 +51,8 @@ def init_db():
             dispatched_services TEXT DEFAULT '[]',
             arabic_summary    TEXT DEFAULT '',
             mode              TEXT DEFAULT 'SIMULATION',
-            image_base64      TEXT DEFAULT ''
+            image_base64      TEXT DEFAULT '',
+            mci_triage        TEXT DEFAULT '{}'
         );
 
         CREATE TABLE IF NOT EXISTS activity_log (
@@ -77,6 +78,12 @@ def init_db():
         conn.commit()
     except sqlite3.OperationalError:
         pass  # Column already exists in the table schema
+
+    try:
+        conn.execute("ALTER TABLE incidents ADD COLUMN mci_triage TEXT DEFAULT '{}'")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # Column already exists in the table schema
         
     conn.close()
     print("[DB] SQLite database initialized.")
@@ -98,8 +105,9 @@ def create_incident(dispatch_report: Dict) -> str:
         INSERT INTO incidents (
             id, created_at, incident_type, severity_score, severity_tier,
             ai_confidence, priority, gps_lat, gps_lon, google_maps_link,
-            status, dispatched_services, arabic_summary, mode, image_base64
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            status, dispatched_services, arabic_summary, mode, image_base64,
+            mci_triage
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         incident_id,
         dispatch_report.get("timestamp", now),
@@ -116,6 +124,7 @@ def create_incident(dispatch_report: Dict) -> str:
         dispatch_report.get("arabic_summary", ""),
         dispatch_report.get("mode", "SIMULATION"),
         dispatch_report.get("image_base64", ""),
+        json.dumps(dispatch_report.get("mci_triage", {}), ensure_ascii=False),
     ))
 
     # Log creation

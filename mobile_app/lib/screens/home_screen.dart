@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../theme.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../widgets/connection_indicator.dart';
 import '../services/location_service.dart';
 import 'driver_mode_screen.dart';

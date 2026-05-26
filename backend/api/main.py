@@ -322,7 +322,7 @@ def serve_dashboard():
 def list_incidents(
     status: Optional[str] = Query(None),
     incident_type: Optional[str] = Query(None),
-    limit: int = Query(100, ge=1, le=500),
+    limit: int = Query(100, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     current_user: str = Depends(get_current_user),
 ):

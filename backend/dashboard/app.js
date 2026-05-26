@@ -406,16 +406,31 @@ function updateMapMarkers(incidents) {
         const isSevere = inc.severity_tier === 'SEVERE' || inc.incident_type?.includes('SEVERE') || inc.incident_type === 'VEHICLE_FIRE';
         const color = isSevere ? '#ef4444' : (inc.severity_tier === 'MEDIUM' ? '#f59e0b' : '#3b82f6');
 
-        // Create glowing visual circle marker
-        const marker = L.circleMarker([inc.gps_lat, inc.gps_lon], {
-            radius: 9,
-            fillColor: color,
-            color: '#ffffff',
-            weight: 1.5,
-            opacity: 1,
-            fillOpacity: 0.85,
-            className: isSevere ? 'pulsing-marker' : ''
-        }).addTo(incidentMap);
+        let marker;
+        if (isSevere) {
+            // High-tech concentric pulsing HTML marker using Leaflet DivIcon
+            const pulsingIcon = L.divIcon({
+                className: 'leaflet-pulsing-icon',
+                html: `
+                    <div class="pulse-ring-outer" style="border-color: ${color};"></div>
+                    <div class="pulse-ring-inner" style="border-color: ${color};"></div>
+                    <div class="pulse-dot" style="background-color: ${color}; box-shadow: 0 0 10px ${color};"></div>
+                `,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+            marker = L.marker([inc.gps_lat, inc.gps_lon], { icon: pulsingIcon }).addTo(incidentMap);
+        } else {
+            // Standard circle marker
+            marker = L.circleMarker([inc.gps_lat, inc.gps_lon], {
+                radius: 9,
+                fillColor: color,
+                color: '#ffffff',
+                weight: 1.5,
+                opacity: 1,
+                fillOpacity: 0.85
+            }).addTo(incidentMap);
+        }
 
         const mapsLinkText = activeLang === 'ar' ? 'افتح خرائط جوجل 📍' : 'Open Google Maps 📍';
         const incidentTypeFormatted = t(inc.incident_type) || inc.incident_type;
@@ -453,8 +468,34 @@ function updateMapMarkers(incidents) {
             maxZoom: 17,
             max: 1.0,
             gradient: {0.4: '#3b82f6', 0.65: '#f59e0b', 1: '#ef4444'}
-        }).addTo(incidentMap);
     }
+}
+
+function focusIncidentOnMap(lat, lon, id) {
+    if (!incidentMap) return;
+    
+    // Switch to Tactical Map Tab
+    const mapMenuBtn = document.querySelector('.menu-item[data-tab="tab-map"]');
+    if (mapMenuBtn) {
+        mapMenuBtn.click();
+    }
+    
+    // Smooth cinematic map flyTo
+    incidentMap.flyTo([lat, lon], 16, {
+        animate: true,
+        duration: 1.5
+    });
+    
+    // Open marker popup after transition
+    setTimeout(() => {
+        const marker = mapMarkers.find(m => {
+            const ll = m.getLatLng();
+            return Math.abs(ll.lat - lat) < 0.0001 && Math.abs(ll.lng - lon) < 0.0001;
+        });
+        if (marker) {
+            marker.openPopup();
+        }
+    }, 1500);
 }
 
 // ── 7. Load & Render Table Incidents ──────────────────────────────────────────
@@ -503,7 +544,14 @@ function renderIncidentsTable(incidents) {
 
         return `
             <tr class="clickable ${pulseClass}" onclick="openIncidentDetail('${inc.id}')">
-                <td><code style="color: var(--accent); font-weight: 800; font-family: monospace;">#${inc.id.substring(0, 8)}</code></td>
+                <td>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <button class="quick-note-btn" style="margin:0; padding:2px 6px; font-size:10px; background:rgba(59, 130, 246, 0.1); border-color:rgba(59, 130, 246, 0.2);" onclick="event.stopPropagation(); focusIncidentOnMap(${inc.gps_lat}, ${inc.gps_lon}, '${inc.id}')" title="${activeLang === 'ar' ? 'اعرض على الخريطة' : 'Show on Map'}">
+                            📍
+                        </button>
+                        <code style="color: var(--accent); font-weight: 800; font-family: monospace;">#${inc.id.substring(0, 8)}</code>
+                    </div>
+                </td>
                 <td>${formatDateTime(inc.created_at)}</td>
                 <td>${typeBadgeHtml(inc.incident_type)}</td>
                 <td>${severityFormatted}</td>
@@ -847,6 +895,73 @@ function renderIncidentModal(incident, activity) {
     // Parse services
     const services = JSON.parse(incident.dispatched_services || '[]');
 
+    // Parse MCI Triage
+    let mciTriage = {};
+    try {
+        if (incident.mci_triage) {
+            mciTriage = typeof incident.mci_triage === 'string' 
+                ? JSON.parse(incident.mci_triage) 
+                : incident.mci_triage;
+        }
+    } catch(e) {
+        console.error('Failed to parse mci_triage:', e);
+    }
+
+    const hasMciTriage = mciTriage && (mciTriage.red > 0 || mciTriage.yellow > 0 || mciTriage.green > 0 || mciTriage.black > 0);
+    let mciTriageHtml = '';
+    
+    if (hasMciTriage) {
+        mciTriageHtml = `
+            <div class="mci-triage-panel" style="margin: 24px 0; background: rgba(239, 68, 68, 0.03); border: 1px solid rgba(239, 68, 68, 0.15); border-radius: var(--radius-lg); padding: 20px;">
+                <h3 style="font-size: 14px; color: var(--accent); margin: 0 0 16px; font-family:'Outfit', sans-serif; display: flex; align-items: center; gap: 8px;">
+                    🚨 ${activeLang === 'ar' ? 'فرز مصابي الحادث المجمع (MCI Triage)' : 'Mass Casualty Incident (MCI) Triage'}
+                </h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 12px;">
+                    <!-- RED -->
+                    <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 12px; text-align: center; box-shadow: 0 0 10px rgba(239, 68, 68, 0.15);">
+                        <div style="font-size: 24px; font-weight: 900; color: #ef4444;">${mciTriage.red || 0}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #ef4444; margin-top: 4px;">
+                            ${activeLang === 'ar' ? 'حرجة (RED)' : 'CRITICAL (RED)'}
+                        </div>
+                        <div style="font-size: 9px; color: var(--text-dark); margin-top: 2px;">
+                            ${activeLang === 'ar' ? 'فقدان وعي / نزيف' : 'Unconscious/Bleeding'}
+                        </div>
+                    </div>
+                    <!-- YELLOW -->
+                    <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: var(--radius-md); padding: 12px; text-align: center; box-shadow: 0 0 10px rgba(245, 158, 11, 0.15);">
+                        <div style="font-size: 24px; font-weight: 900; color: #f59e0b;">${mciTriage.yellow || 0}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #f59e0b; margin-top: 4px;">
+                            ${activeLang === 'ar' ? 'متأخرة (YELLOW)' : 'DELAYED (YELLOW)'}
+                        </div>
+                        <div style="font-size: 9px; color: var(--text-dark); margin-top: 2px;">
+                            ${activeLang === 'ar' ? 'كسور / لا يستطيع' : 'Fractures/Immobile'}
+                        </div>
+                    </div>
+                    <!-- GREEN -->
+                    <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: var(--radius-md); padding: 12px; text-align: center; box-shadow: 0 0 10px rgba(16, 185, 129, 0.15);">
+                        <div style="font-size: 24px; font-weight: 900; color: #10b981;">${mciTriage.green || 0}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: #10b981; margin-top: 4px;">
+                            ${activeLang === 'ar' ? 'مستقرة (GREEN)' : 'MINOR (GREEN)'}
+                        </div>
+                        <div style="font-size: 9px; color: var(--text-dark); margin-top: 2px;">
+                            ${activeLang === 'ar' ? 'جروح طفيفة / واعي' : 'Minor cuts/Walking'}
+                        </div>
+                    </div>
+                    <!-- BLACK -->
+                    <div style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: var(--radius-md); padding: 12px; text-align: center;">
+                        <div style="font-size: 24px; font-weight: 900; color: var(--text-secondary);">${mciTriage.black || 0}</div>
+                        <div style="font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-top: 4px;">
+                            ${activeLang === 'ar' ? 'وفيات (BLACK)' : 'EXPECTANT (BLACK)'}
+                        </div>
+                        <div style="font-size: 9px; color: var(--text-dark); margin-top: 2px;">
+                            ${activeLang === 'ar' ? 'لا علامات حيوية' : 'No vital signs'}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
     // Setup visual photo panel base64
     let visualTelemetryPanelHtml = '';
     if (incident.image_base64) {
@@ -939,8 +1054,10 @@ function renderIncidentModal(incident, activity) {
                         <button class="btn btn-dismiss" style="flex:1; text-align:center;" onclick="triggerEgyptCall('180')">🚒 ${t('call-fire')}</button>
                     </div>
                 </div>
-            </div>
         ` : ''}
+
+        <!-- Multi-Entity MCI Triage Breakdown -->
+        \${mciTriageHtml}
 
         <!-- Status Management Actions -->
         <h3 style="font-size: 14px; color: var(--text-secondary); margin: 24px 0 12px; font-family:'Outfit', sans-serif;">

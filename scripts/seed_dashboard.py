@@ -27,6 +27,7 @@ test_incidents = [
             {"service_name": "الشرطة (Police)", "emergency_number": "122", "units_deployed": 2, "status": "SIMULATED"},
         ],
         "mode": "SIMULATION",
+        "mci_triage": {"red": 2, "yellow": 1, "green": 4, "black": 1},
     },
     {
         "timestamp": "2026-04-15T23:15:42",
@@ -74,6 +75,7 @@ test_incidents = [
             {"service_name": "الإسعاف (Ambulance)", "emergency_number": "123", "units_deployed": 3, "status": "SIMULATED"},
         ],
         "mode": "SIMULATION",
+        "mci_triage": {"red": 1, "yellow": 2, "green": 3, "black": 0},
     },
     {
         "timestamp": "2026-04-16T00:45:10",
