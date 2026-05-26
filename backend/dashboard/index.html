@@ -1,200 +1,251 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Inqaz Command Center — Emergency Operations Dashboard</title>
-    <meta name="description" content="Real-time emergency incident monitoring and management for Egyptian emergency services.">
+    <title>Inqaz Command Center — Premium Emergency Operations Dashboard</title>
+    <meta name="description" content="State-of-the-art real-time emergency incident monitoring and AI computer vision telemetry dispatch dashboard.">
 
-    <!-- Styles -->
+    <!-- Stylesheets -->
     <link rel="stylesheet" href="/static/style.css">
+    
+    <!-- Custom Google Fonts (Outfit & Montserrat for premium tech aesthetics) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Leaflet.js (Maps) -->
+    <!-- Leaflet.js (Tactical Maps) -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
-    <!-- Chart.js (Analytics) -->
+    <!-- Chart.js (Analytics & Trends) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
-<!-- ── Login Overlay ─────────────────────────────────────────────────────── -->
-<div id="login-overlay" style="display: none; position: fixed; inset: 0; background: var(--bg-primary); z-index: 1000; align-items: center; justify-content: center;">
-    <div style="background: var(--bg-card); padding: 40px; border-radius: var(--radius); border: 1px solid var(--border); width: 100%; max-width: 400px; box-shadow: var(--shadow);">
-        <div style="text-align: center; margin-bottom: 24px;">
-            <div class="logo" style="width: 48px; height: 48px; display: inline-flex; font-size: 24px; margin-bottom: 12px; border-radius: 12px;">I</div>
-            <h2 style="font-size: 20px;">Inqaz System Access</h2>
-            <p style="color: var(--text-secondary); font-size: 13px; margin-top: 4px;">Authorized Personnel Only</p>
+<!-- ── Audio Alarm Siren (Synthesized Tech Sound) ────────────────────────── -->
+<audio id="emergency-siren" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-84.wav" preload="auto"></audio>
+
+<!-- ── Secure Access Login Guard ─────────────────────────────────────────── -->
+<div id="login-overlay" class="login-overlay">
+    <div class="login-card">
+        <div class="login-header">
+            <div class="glow-logo">I</div>
+            <h2 data-en="Inqaz Command System" data-ar="نظام تحكم إنقاذ">Inqaz Command System</h2>
+            <p data-en="Authorized Emergency Operations Only" data-ar="للطواقم الطبية والأمنية المصرحة فقط">Authorized Emergency Operations Only</p>
         </div>
         <form id="login-form">
-            <div style="margin-bottom: 16px;">
-                <label style="display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase;">Username</label>
-                <input type="text" id="login-user" required style="width: 100%; padding: 10px; background: var(--bg-input); border: 1px solid var(--border); color: white; border-radius: var(--radius-sm); outline: none;">
+            <div class="form-group">
+                <label data-en="OPERATOR USERNAME" data-ar="اسم المستخدم">OPERATOR USERNAME</label>
+                <input type="text" id="login-user" required autocomplete="username">
             </div>
-            <div style="margin-bottom: 24px;">
-                <label style="display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase;">Password</label>
-                <input type="password" id="login-pass" required style="width: 100%; padding: 10px; background: var(--bg-input); border: 1px solid var(--border); color: white; border-radius: var(--radius-sm); outline: none;">
+            <div class="form-group">
+                <label data-en="SECURE PASSWORD" data-ar="كلمة المرور">SECURE PASSWORD</label>
+                <input type="password" id="login-pass" required autocomplete="current-password">
             </div>
-            <button type="submit" class="btn" style="width: 100%; padding: 12px; background: var(--accent); cursor: pointer; border: none; border-radius: var(--radius-sm); color: white; font-weight: 600;">Secure Login</button>
-            <div id="login-error" style="color: var(--severe); font-size: 13px; text-align: center; margin-top: 12px; display: none;"></div>
+            <button type="submit" class="btn-login" data-en="Authenticate Access" data-ar="مصادقة الدخول">Authenticate Access</button>
+            <div id="login-error" class="login-error" style="display: none;"></div>
         </form>
     </div>
 </div>
 
-<!-- ── Toast Container ─────────────────────────────────────────────────── -->
+<!-- ── Global Toast Notifications Ticker ──────────────────────────────────── -->
 <div id="toast-container" class="toast-container"></div>
 
-<!-- ── Top Navigation Bar ──────────────────────────────────────────────── -->
-<header class="topbar">
-    <div class="topbar-brand">
-        <div class="logo">I</div>
-        <h1>Inqaz <span>Command Center</span></h1>
-    </div>
-    <div class="topbar-status">
-        <button class="lang-toggle" onclick="toggleLanguage()" id="lang-btn">عربي</button>
-        <div id="ws-indicator" class="ws-indicator disconnected">
-            <span class="ws-dot"></span> Connecting...
-        </div>
-    </div>
-</header>
-
-<!-- ── Tab Navigation ──────────────────────────────────────────────────── -->
-<nav class="tab-nav">
-    <button class="tab-btn active" data-tab="tab-incidents">Incidents</button>
-    <button class="tab-btn" data-tab="tab-map">Map</button>
-    <button class="tab-btn" data-tab="tab-analytics">Analytics</button>
-</nav>
-
-<!-- ── Main Content ────────────────────────────────────────────────────── -->
-<main class="main-content">
-
-    <!-- ── Incidents Tab ───────────────────────────────────────────────── -->
-    <div id="tab-incidents" class="tab-panel active">
-
-        <!-- Stats Overview -->
-        <div class="stats-row">
-            <div class="stat-card accent">
-                <div class="label">Total Incidents</div>
-                <div class="value" id="stat-total">0</div>
-            </div>
-            <div class="stat-card warning">
-                <div class="label">Pending</div>
-                <div class="value" id="stat-pending">0</div>
-                <div class="sub">Awaiting response</div>
-            </div>
-            <div class="stat-card info">
-                <div class="label">Responding</div>
-                <div class="value" id="stat-responding">0</div>
-                <div class="sub">Units en route</div>
-            </div>
-            <div class="stat-card success">
-                <div class="label">Resolved</div>
-                <div class="value" id="stat-resolved">0</div>
-            </div>
-            <div class="stat-card">
-                <div class="label">Avg Response Time</div>
-                <div class="value" id="stat-avg-response" style="font-size: 24px;">—</div>
-            </div>
-            <div class="stat-card success">
-                <div class="label">Resolution Rate</div>
-                <div class="value" id="stat-resolution-rate">0%</div>
+<!-- ── Main Grid Dashboard Layout ─────────────────────────────────────────── -->
+<div class="app-layout">
+    
+    <!-- 1. LEFT SIDEBAR PANEL -->
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="glow-logo">I</div>
+            <div class="brand-text">
+                <h2>إنقاذ <span class="badge-tag">INQAZ</span></h2>
+                <p data-en="Egypt Highway Emergency AI" data-ar="ذكاء اصطناعي لطوارئ الطرق بمصر">Egypt Highway Emergency AI</p>
             </div>
         </div>
 
-        <!-- Filters -->
-        <div class="filter-bar">
-            <select id="filter-status">
-                <option value="">All Status</option>
-                <option value="PENDING">Pending</option>
-                <option value="RESPONDING">Responding</option>
-                <option value="RESOLVED">Resolved</option>
-                <option value="DISMISSED">Dismissed</option>
-            </select>
-            <select id="filter-type">
-                <option value="">All Types</option>
-                <option value="SEVERE_CRASH">Severe Crash</option>
-                <option value="MODERATE_CRASH">Moderate Crash</option>
-                <option value="MILD_CRASH">Mild Crash</option>
-                <option value="VEHICLE_FIRE">Vehicle Fire</option>
-                <option value="SEVERE_INJURY">Severe Injury</option>
-                <option value="MILD_INJURY">Mild Injury</option>
-            </select>
-            <button class="btn" onclick="loadIncidents()">Filter</button>
+        <!-- Live Ticker News Feed -->
+        <div class="live-ticker-widget">
+            <div class="ticker-header">
+                <span class="ticker-dot"></span>
+                <span class="title" data-en="LIVE TELEMETRY TICKER" data-ar="شريط البث المباشر">LIVE TELEMETRY TICKER</span>
+            </div>
+            <div class="ticker-box">
+                <div class="ticker-scroll" id="ticker-feed">
+                    <p data-en="📡 Awaiting incoming AI streams..." data-ar="📡 في انتظار تدفق بيانات الذكاء الاصطناعي...">📡 Awaiting incoming AI streams...</p>
+                </div>
+            </div>
         </div>
 
-        <!-- Incidents Table -->
-        <table class="incidents-table">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Time</th>
-                    <th>Type</th>
-                    <th>Severity</th>
-                    <th>Priority</th>
-                    <th>Status</th>
-                    <th>Response</th>
-                </tr>
-            </thead>
-            <tbody id="incidents-tbody">
-                <tr><td colspan="7">
-                    <div class="empty-state">
-                        <div class="icon">📡</div>
-                        <h3>No incidents yet</h3>
-                        <p>Incidents will appear here when the Inqaz AI detects emergencies</p>
+        <nav class="sidebar-menu">
+            <button class="menu-item active" data-tab="tab-incidents">
+                <span class="icon">🚨</span>
+                <span class="label" data-en="Active Incidents" data-ar="البلاغات النشطة">Active Incidents</span>
+            </button>
+            <button class="menu-item" data-tab="tab-map">
+                <span class="icon">🗺️</span>
+                <span class="label" data-en="Tactical Map View" data-ar="الخريطة التكتيكية">Tactical Map View</span>
+            </button>
+            <button class="menu-item" data-tab="tab-analytics">
+                <span class="icon">📈</span>
+                <span class="label" data-en="Operations Analytics" data-ar="تحليلات العمليات">Operations Analytics</span>
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="system-status">
+                <div class="indicator-group">
+                    <div id="ws-indicator" class="ws-indicator disconnected">
+                        <span class="ws-dot"></span> <span class="text">Connecting...</span>
                     </div>
-                </td></tr>
-            </tbody>
-        </table>
-    </div>
-
-    <!-- ── Map Tab ─────────────────────────────────────────────────────── -->
-    <div id="tab-map" class="tab-panel">
-        <div id="incident-map" style="width: 100%; height: calc(100vh - 180px); border-radius: 12px; border: 1px solid var(--border);"></div>
-    </div>
-
-    <!-- ── Analytics Tab ───────────────────────────────────────────────── -->
-    <div id="tab-analytics" class="tab-panel">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 16px;">
-            <button class="btn" onclick="exportCSV()" style="background: var(--success); color: white; border: none; padding: 8px 16px; border-radius: var(--radius-sm); cursor: pointer; font-weight: 600;">Export Shift Summary (CSV)</button>
-        </div>
-        <div class="stats-row">
-            <div class="stat-card accent">
-                <div class="label">Total Incidents</div>
-                <div class="value" id="stat-total">0</div>
-            </div>
-            <div class="stat-card warning">
-                <div class="label">Pending</div>
-                <div class="value" id="stat-pending">0</div>
-            </div>
-            <div class="stat-card success">
-                <div class="label">Resolved</div>
-                <div class="value" id="stat-resolved">0</div>
-            </div>
-            <div class="stat-card">
-                <div class="label">Avg Response</div>
-                <div class="value" id="stat-avg-response" style="font-size: 24px;">—</div>
+                </div>
+                <div class="control-group">
+                    <button class="btn-mute" id="siren-mute-btn" onclick="toggleMute()" title="Toggle Alarm Sound">🔊</button>
+                    <button class="btn-lang" onclick="toggleLanguage()" id="lang-btn">عربي</button>
+                </div>
             </div>
         </div>
+    </aside>
 
-        <div class="charts-grid">
-            <div class="chart-card">
-                <h3>Incident Types</h3>
-                <canvas id="chart-type"></canvas>
+    <!-- 2. MAIN HUB AREA -->
+    <main class="main-hub">
+        
+        <!-- TOP META HEADER -->
+        <header class="hub-header">
+            <div class="header-left">
+                <h1 id="panel-title" data-en="Operations Control Center" data-ar="مركز قيادة العمليات">Operations Control Center</h1>
+                <p id="panel-subtitle" data-en="Real-time incident response matrix & telemetry feeds" data-ar="مصفوفة الاستجابة الفورية للطوارئ وتدفق البيانات">Real-time incident response matrix & telemetry feeds</p>
             </div>
-            <div class="chart-card">
-                <h3>Daily Trend (Last 7 Days)</h3>
-                <canvas id="chart-trend"></canvas>
+            <div class="header-right">
+                <div class="time-widget" id="live-clock">--:--:--</div>
+            </div>
+        </header>
+
+        <!-- ── TAB: INCIDENTS GRID PANEL ─────────────────────────────────── -->
+        <div id="tab-incidents" class="tab-panel active">
+            
+            <!-- Real-Time Stats Metrics -->
+            <div class="metrics-grid">
+                <div class="metric-card card-total">
+                    <div class="card-glow"></div>
+                    <div class="label" data-en="TOTAL DISPATCHES" data-ar="إجمالي البلاغات">TOTAL DISPATCHES</div>
+                    <div class="value" id="stat-total">0</div>
+                    <div class="sub" data-en="Emergency logs recorded" data-ar="بلاغات تم تسجيلها">Emergency logs recorded</div>
+                </div>
+                <div class="metric-card card-pending">
+                    <div class="card-glow"></div>
+                    <div class="label" data-en="PENDING TRIASE" data-ar="قيد الانتظار">PENDING TRIAGE</div>
+                    <div class="value" id="stat-pending">0</div>
+                    <div class="sub" data-en="Awaiting response" data-ar="في انتظار الاستجابة">Awaiting response</div>
+                </div>
+                <div class="metric-card card-responding">
+                    <div class="card-glow"></div>
+                    <div class="label" data-en="UNITS EN ROUTE" data-ar="وحدات جاري إرسالها">UNITS EN ROUTE</div>
+                    <div class="value" id="stat-responding">0</div>
+                    <div class="sub" data-en="Responding to scenes" data-ar="جاري التوجه للموقع">Responding to scenes</div>
+                </div>
+                <div class="metric-card card-resolved">
+                    <div class="card-glow"></div>
+                    <div class="label" data-en="RESOLVED CASES" data-ar="حالات تم حلها">RESOLVED CASES</div>
+                    <div class="value" id="stat-resolved">0</div>
+                    <div class="sub" data-en="Successfully cleared" data-ar="تم إخلاء موقع البلاغ">Successfully cleared</div>
+                </div>
+            </div>
+
+            <!-- Incidents List Section -->
+            <div class="content-box">
+                <div class="box-header">
+                    <h3 data-en="AI-Flagged Highway Emergencies" data-ar="حوادث الطرق المكتشفة بالذكاء الاصطناعي">AI-Flagged Highway Emergencies</h3>
+                    <div class="table-filters">
+                        <select id="filter-status" onchange="loadIncidents()">
+                            <option value="" data-en="All Statuses" data-ar="كل الحالات">All Statuses</option>
+                            <option value="PENDING" data-en="Pending" data-ar="قيد الانتظار">Pending</option>
+                            <option value="RESPONDING" data-en="Responding" data-ar="جاري الاستجابة">Responding</option>
+                            <option value="RESOLVED" data-en="Resolved" data-ar="تم الحل">Resolved</option>
+                            <option value="DISMISSED" data-en="Dismissed" data-ar="بلاغات ملغاة">Dismissed</option>
+                        </select>
+                        <select id="filter-type" onchange="loadIncidents()">
+                            <option value="" data-en="All Incident Types" data-ar="كل أنواع الحوادث">All Incident Types</option>
+                            <option value="SEVERE_CRASH" data-en="Severe Crash" data-ar="تصادم جسيم">Severe Crash</option>
+                            <option value="MODERATE_CRASH" data-en="Moderate Crash" data-ar="تصادم متوسط">Moderate Crash</option>
+                            <option value="VEHICLE_FIRE" data-en="Vehicle Fire" data-ar="حريق مركبة">Vehicle Fire</option>
+                            <option value="SEVERE_INJURY" data-en="Severe Injury" data-ar="إصابة بالغة">Severe Injury</option>
+                            <option value="MILD_INJURY" data-en="Mild Injury" data-ar="إصابة بسيطة">Mild Injury</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="table-wrapper">
+                    <table class="premium-table">
+                        <thead>
+                            <tr>
+                                <th data-en="ID" data-ar="كود">ID</th>
+                                <th data-en="Time" data-ar="التوقيت">Time</th>
+                                <th data-en="Incident Type" data-ar="نوع الحادث">Incident Type</th>
+                                <th data-en="Severity Score" data-ar="مؤشر الخطورة">Severity Score</th>
+                                <th data-en="Triage Priority" data-ar="أولولية الفرز">Triage Priority</th>
+                                <th data-en="Status" data-ar="الحالة">Status</th>
+                                <th class="text-right" data-en="Actions" data-ar="إجراءات">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="incidents-tbody">
+                            <!-- Populated dynamically by app.js -->
+                            <tr>
+                                <td colspan="7">
+                                    <div class="empty-state">
+                                        <div class="pulse-loader"></div>
+                                        <h3 data-en="Querying Incident Logs..." data-ar="جاري استعلام البلاغات...">Querying Incident Logs...</h3>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
-    </div>
 
-</main>
+        <!-- ── TAB: MAP PANEL ─────────────────────────────────────────────── -->
+        <div id="tab-map" class="tab-panel">
+            <div class="map-container">
+                <div class="map-glow-border"></div>
+                <div id="incident-map"></div>
+            </div>
+        </div>
 
-<!-- ── Incident Detail Modal ───────────────────────────────────────────── -->
+        <!-- ── TAB: ANALYTICS PANEL ────────────────────────────────────────── -->
+        <div id="tab-analytics" class="tab-panel">
+            <div class="analytics-actions">
+                <button class="btn-export" onclick="exportCSV()" data-en="Export Operations Report (CSV)" data-ar="تصدير تقرير الوردية (CSV)">Export Operations Report (CSV)</button>
+            </div>
+            
+            <div class="charts-container">
+                <div class="chart-card">
+                    <h3 data-en="Emergency Category Breakdown" data-ar="تصنيف الحوادث المكتشفة">Emergency Category Breakdown</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="chart-type"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <h3 data-en="Response Rate & Operations Load" data-ar="معدل الاستجابة وحمولة العمليات">Response Rate & Operations Load</h3>
+                    <div class="chart-wrapper">
+                        <canvas id="chart-trend"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+</div>
+
+<!-- ── 3. DETAILED INCIDENT COMMAND MODAL OVERLAY ─────────────────────────── -->
 <div id="modal-overlay" class="modal-overlay" onclick="if(event.target===this) closeModal()">
     <div class="modal">
         <div class="modal-header">
-            <h2 id="modal-title">Incident Details</h2>
+            <div class="header-title-group">
+                <span class="modal-badge badge-severe" id="modal-severity-badge">SEVERE</span>
+                <h2 id="modal-title">Incident Details</h2>
+            </div>
             <button class="modal-close" onclick="closeModal()">&times;</button>
         </div>
         <div class="modal-body" id="modal-body">
@@ -203,7 +254,7 @@
     </div>
 </div>
 
-<!-- Dashboard Logic -->
+<!-- Dashboard Scripts -->
 <script src="/static/app.js"></script>
 
 </body>

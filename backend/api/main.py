@@ -183,7 +183,7 @@ def analyze_crash(payload: FramePayload):
 
         dispatch_report = None
         if validated_result.get("confirmed_emergency"):
-            dispatch_report = alerter.dispatch(validated_result, (payload.gps_lat, payload.gps_lon))
+            dispatch_report = alerter.dispatch(validated_result, (payload.gps_lat, payload.gps_lon), image_base64=payload.image_base64)
             frame_buffer.crash_buffer.clear()
 
         return {"analysis": validated_result, "dispatch": dispatch_report}
@@ -209,7 +209,7 @@ def analyze_injury(payload: FramePayload):
 
         dispatch_report = None
         if validated_result.get("confirmed_emergency"):
-            dispatch_report = alerter.dispatch_injury(validated_result, (payload.gps_lat, payload.gps_lon))
+            dispatch_report = alerter.dispatch_injury(validated_result, (payload.gps_lat, payload.gps_lon), image_base64=payload.image_base64)
             frame_buffer.injury_buffer.clear()
 
         return {"analysis": validated_result, "dispatch": dispatch_report}
@@ -234,7 +234,7 @@ def analyze_crash_batch(payload: MultiFramePayload):
         final = results[-1]
         dispatch_report = None
         if final.get("confirmed_emergency"):
-            dispatch_report = alerter.dispatch(final, (payload.gps_lat, payload.gps_lon))
+            dispatch_report = alerter.dispatch(final, (payload.gps_lat, payload.gps_lon), image_base64=payload.images_base64[-1])
             frame_buffer.crash_buffer.clear()
 
         return {
@@ -261,7 +261,7 @@ def analyze_injury_batch(payload: MultiFramePayload):
         final = results[-1]
         dispatch_report = None
         if final.get("confirmed_emergency"):
-            dispatch_report = alerter.dispatch_injury(final, (payload.gps_lat, payload.gps_lon))
+            dispatch_report = alerter.dispatch_injury(final, (payload.gps_lat, payload.gps_lon), image_base64=payload.images_base64[-1])
             frame_buffer.injury_buffer.clear()
 
         return {

@@ -13,7 +13,7 @@ test.describe('Inqaz Command Center Operator Dashboard — Playwright Test Suite
     test('1. Should display secure login overlay when unauthenticated', async ({ page }) => {
         const overlay = page.locator('#login-overlay');
         await expect(overlay).toBeVisible();
-        await expect(page.locator('h2')).toContainText('Inqaz System Access');
+        await expect(page.locator('.login-card h2')).toContainText('Inqaz Command System');
     });
 
     test('2. Should render error alert when entering incorrect password', async ({ page }) => {
@@ -23,7 +23,7 @@ test.describe('Inqaz Command Center Operator Dashboard — Playwright Test Suite
 
         const errorLabel = page.locator('#login-error');
         await expect(errorLabel).toBeVisible();
-        await expect(errorLabel).toContainText('Invalid username or password');
+        await expect(errorLabel).toContainText('Invalid secure username or credentials');
     });
 
     test('3. Should complete login successfully with correct credentials and store authorization token', async ({ page }) => {
@@ -50,13 +50,13 @@ test.describe('Inqaz Command Center Operator Dashboard — Playwright Test Suite
         await page.click('button[type="submit"]');
 
         // Click Map tab
-        await page.click('.tab-btn:has-text("Map")');
-        const activeTab = page.locator('.tab-btn.active');
-        await expect(activeTab).toContainText('Map');
+        await page.click('.menu-item[data-tab="tab-map"]');
+        const activeTab = page.locator('.menu-item.active');
+        await expect(activeTab).toBeVisible();
         await expect(page.locator('#tab-map')).toHaveClass(/active/);
 
         // Click Analytics tab
-        await page.click('.tab-btn:has-text("Analytics")');
+        await page.click('.menu-item[data-tab="tab-analytics"]');
         await expect(page.locator('#tab-analytics')).toHaveClass(/active/);
         await expect(page.locator('#chart-type')).toBeAttached();
     });

@@ -124,13 +124,14 @@ class AlertSystem:
 
     # ── Scene / Crash Dispatch ────────────────────────────────────────────────
 
-    def dispatch(self, analysis_result: Dict, gps_coords: Tuple[float, float]) -> Dict:
+    def dispatch(self, analysis_result: Dict, gps_coords: Tuple[float, float], image_base64: str = "") -> Dict:
         """
         Route an emergency dispatch based on InqazSceneNet results.
 
         Args:
             analysis_result: Output from SceneUnderstanding.classify_scene() + FrameBuffer
             gps_coords: (latitude, longitude)
+            image_base64: Optional base64 encoded incident image frame
         """
         prediction = analysis_result.get("top_prediction", "normal")
         confidence = analysis_result.get("top_confidence", 0)
@@ -150,6 +151,7 @@ class AlertSystem:
             mf_status=mf_status,
             gps_coords=gps_coords,
             protocol=protocol,
+            image_base64=image_base64,
         )
 
         if prediction == "normal" or severity < 40:
@@ -164,13 +166,14 @@ class AlertSystem:
 
     # ── Injury / Pose Dispatch ────────────────────────────────────────────────
 
-    def dispatch_injury(self, analysis_result: Dict, gps_coords: Tuple[float, float]) -> Dict:
+    def dispatch_injury(self, analysis_result: Dict, gps_coords: Tuple[float, float], image_base64: str = "") -> Dict:
         """
         Route an emergency dispatch based on InqazPoseNet results.
 
         Args:
             analysis_result: Output from InjuryDetector.analyze_photo() + FrameBuffer
             gps_coords: (latitude, longitude)
+            image_base64: Optional base64 encoded incident image frame
         """
         urgency    = analysis_result.get("urgency", "SAFE")
         pose_class = analysis_result.get("pose_class", "upright")
@@ -193,6 +196,7 @@ class AlertSystem:
             mf_status=mf_status,
             gps_coords=gps_coords,
             protocol=protocol,
+            image_base64=image_base64,
         )
 
         if urgency == "SAFE":
@@ -209,7 +213,7 @@ class AlertSystem:
 
     def _build_report(
         self, scene_type, confidence, severity, tier, confirmed,
-        mf_status, gps_coords, protocol
+        mf_status, gps_coords, protocol, image_base64: str = ""
     ) -> Dict:
         return {
             "timestamp":           datetime.now().isoformat(),
@@ -225,6 +229,7 @@ class AlertSystem:
             "google_maps_link":    f"https://maps.google.com/?q={gps_coords[0]},{gps_coords[1]}",
             "dispatched_services": [],
             "mode":                "SIMULATION" if self.simulation_mode else "LIVE",
+            "image_base64":        image_base64,
         }
 
     def _execute_dispatch(

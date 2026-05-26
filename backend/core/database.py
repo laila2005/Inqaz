@@ -50,7 +50,8 @@ def init_db():
             resolved_at       TEXT DEFAULT NULL,
             dispatched_services TEXT DEFAULT '[]',
             arabic_summary    TEXT DEFAULT '',
-            mode              TEXT DEFAULT 'SIMULATION'
+            mode              TEXT DEFAULT 'SIMULATION',
+            image_base64      TEXT DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS activity_log (
@@ -69,7 +70,14 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_incidents_type ON incidents(incident_type);
         CREATE INDEX IF NOT EXISTS idx_activity_incident ON activity_log(incident_id);
     """)
-    conn.commit()
+    
+    # Run SQLite migration dynamically to support existing databases
+    try:
+        conn.execute("ALTER TABLE incidents ADD COLUMN image_base64 TEXT DEFAULT ''")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # Column already exists in the table schema
+        
     conn.close()
     print("[DB] SQLite database initialized.")
 
@@ -90,8 +98,8 @@ def create_incident(dispatch_report: Dict) -> str:
         INSERT INTO incidents (
             id, created_at, incident_type, severity_score, severity_tier,
             ai_confidence, priority, gps_lat, gps_lon, google_maps_link,
-            status, dispatched_services, arabic_summary, mode
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            status, dispatched_services, arabic_summary, mode, image_base64
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         incident_id,
         dispatch_report.get("timestamp", now),
@@ -107,6 +115,7 @@ def create_incident(dispatch_report: Dict) -> str:
         json.dumps(dispatch_report.get("dispatched_services", []), ensure_ascii=False),
         dispatch_report.get("arabic_summary", ""),
         dispatch_report.get("mode", "SIMULATION"),
+        dispatch_report.get("image_base64", ""),
     ))
 
     # Log creation

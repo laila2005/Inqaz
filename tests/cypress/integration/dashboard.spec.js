@@ -9,8 +9,8 @@ describe('Inqaz Command Center Operator Dashboard — End-to-End Test Suite', ()
 
     it('1. Should display the secure login overlay if unauthenticated', () => {
         cy.get('#login-overlay').should('be.visible');
-        cy.get('h2').should('contain', 'Inqaz System Access');
-        cy.get('button[type="submit"]').should('contain', 'Secure Login');
+        cy.get('.login-card h2').should('contain', 'Inqaz Command System');
+        cy.get('button[type="submit"]').should('contain', 'Authenticate Access');
     });
 
     it('2. Should show error message on invalid login credentials', () => {
@@ -20,11 +20,11 @@ describe('Inqaz Command Center Operator Dashboard — End-to-End Test Suite', ()
 
         cy.get('#login-error')
             .should('be.visible')
-            .and('contain', 'Invalid username or password');
+            .and('contain', 'Invalid secure username or credentials');
     });
 
     it('3. Should login successfully and render the active incidents dashboard', () => {
-        // Type correct credentials (configured in backend Form Auth: admin / Inqaz2026!)
+        // Type correct credentials
         cy.get('#login-user').type('admin');
         cy.get('#login-pass').type('Inqaz2026!');
         cy.get('#login-form').submit();
@@ -33,7 +33,7 @@ describe('Inqaz Command Center Operator Dashboard — End-to-End Test Suite', ()
         cy.get('#login-overlay').should('not.be.visible');
 
         // Brand and WebSocket Live indicator should exist
-        cy.get('h1').should('contain', 'Inqaz');
+        cy.get('.brand-text h2').should('contain', 'INQAZ');
         cy.get('#ws-indicator').should('exist');
     });
 
@@ -44,14 +44,14 @@ describe('Inqaz Command Center Operator Dashboard — End-to-End Test Suite', ()
         cy.get('#login-form').submit();
 
         // Switch to Map tab
-        cy.get('.tab-btn').contains('Map').click();
-        cy.get('.tab-btn').contains('Map').should('have.class', 'active');
+        cy.get('.menu-item[data-tab="tab-map"]').click();
+        cy.get('.menu-item[data-tab="tab-map"]').should('have.class', 'active');
         cy.get('#tab-map').should('have.class', 'active');
         cy.get('#incident-map').should('be.visible');
 
         // Switch to Analytics tab
-        cy.get('.tab-btn').contains('Analytics').click();
-        cy.get('.tab-btn').contains('Analytics').should('have.class', 'active');
+        cy.get('.menu-item[data-tab="tab-analytics"]').click();
+        cy.get('.menu-item[data-tab="tab-analytics"]').should('have.class', 'active');
         cy.get('#tab-analytics').should('have.class', 'active');
         cy.get('#chart-type').should('exist');
     });
