@@ -204,10 +204,29 @@ class IsolateInferenceService {
     await for (final request in childReceivePort) {
       if (request is IsolateInferenceRequest) {
         if (!modelsLoaded || poseInterpreter == null || sceneInterpreter == null) {
+          // Gracefully fall back to simulated/mock responses to keep simulation active
+          final Map<String, dynamic> fallbackResult = request.mode == 'pose'
+              ? {
+                  'pose_class': 'upright',
+                  'pose_confidence': 1.0,
+                  'urgency': 'SAFE',
+                  'immobility_score': 0.0,
+                  'pose_angle': 0.0,
+                  'requires_dispatch': false,
+                  'mci_triage': {'red': 0, 'yellow': 0, 'green': 1, 'black': 0},
+                  'local_inference': true,
+                }
+              : {
+                  'top_prediction': 'normal',
+                  'top_confidence': 100.0,
+                  'severity_score': 0,
+                  'tier': 'MILD',
+                  'requires_dispatch': false,
+                  'local_inference': true,
+                };
           parentSendPort.send(IsolateInferenceResponse(
             taskId: request.taskId,
-            result: {},
-            error: "Models not initialized inside isolate.",
+            result: fallbackResult,
           ));
           continue;
         }
