@@ -1,28 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../widgets/connection_indicator.dart';
-import '../services/location_service.dart';
+import '../services/state_providers.dart';
 import 'driver_mode_screen.dart';
 import 'bystander_mode_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+
+class HomeScreen extends ConsumerStatefulWidget {
   final List<CameraDescription> cameras;
   const HomeScreen({Key? key, required this.cameras}) : super(key: key);
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Pre-warm GPS location in background
-    LocationService.updateLocation();
+    // Pre-warm GPS location in background via Riverpod after build frame completes
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(locationProvider.notifier).refreshLocation();
+    });
+    // Pre-warm background AI Isolate
+    ref.read(isolateInferenceProvider.notifier);
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -176,30 +183,40 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const Spacer(flex: 1),
 
-                    // ── Driver Mode Card (Frosted Blue) ─────────────────────────
-                    _ModeCard(
-                      title: 'Driver Mode',
-                      subtitle: 'كشف الحوادث تلقائياً من الـ Dashcam',
-                      icon: Icons.directions_car_filled_rounded,
-                      color: InqazTheme.accent,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => DriverModeScreen(cameras: widget.cameras)),
-                      ),
-                    ).animate().fadeIn(delay: 250.ms, duration: 600.ms).slideY(begin: 0.1),
+                    // Unified Panic Trigger Button (One-Tap Trauma Trigger)
+                    _PanicButton(
+                      cameras: widget.cameras,
+                    ).animate().scale(duration: 800.ms, curve: Curves.elasticOut),
 
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
 
-                    // ── Bystander Mode Card (Frosted Crimson) ────────────────────
-                    _ModeCard(
-                      title: 'Bystander Mode',
-                      subtitle: 'تقييم فوري للإصابات بالكاميرا',
-                      icon: Icons.person_search_rounded,
-                      color: InqazTheme.primary,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => BystanderModeScreen(cameras: widget.cameras)),
-                      ),
+                    // Quick Mode Selection Row
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MiniModeCard(
+                            title: 'Driver Dashcam',
+                            icon: Icons.directions_car_filled_rounded,
+                            color: InqazTheme.accent,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => DriverModeScreen(cameras: widget.cameras)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _MiniModeCard(
+                            title: 'Bystander Triage',
+                            icon: Icons.person_search_rounded,
+                            color: InqazTheme.primary,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => BystanderModeScreen(cameras: widget.cameras)),
+                            ),
+                          ),
+                        ),
+                      ],
                     ).animate().fadeIn(delay: 400.ms, duration: 600.ms).slideY(begin: 0.1),
 
                     const Spacer(flex: 1),
@@ -246,6 +263,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showEmergencyNumbers(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: InqazTheme.background,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -257,32 +275,36 @@ class _HomeScreenState extends State<HomeScreen> {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           border: Border.all(color: InqazTheme.cardBorder, width: 1.5),
         ),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 50,
-              height: 5,
-              decoration: BoxDecoration(
-                color: InqazTheme.cardBorder,
-                borderRadius: BorderRadius.circular(3),
-              ),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 50,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: InqazTheme.cardBorder,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'أرقام الطوارئ المصرية',
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _emergencyRow('123', 'الإسعاف', Icons.local_hospital_rounded, InqazTheme.primary),
+                _emergencyRow('122', 'الشرطة', Icons.local_police_rounded, InqazTheme.accent),
+                _emergencyRow('180', 'المطافئ (الحماية المدنية)', Icons.local_fire_department_rounded, InqazTheme.fireBadge),
+                _emergencyRow('128', 'شرطة المرور', Icons.traffic_rounded, InqazTheme.severeMedium),
+                const SizedBox(height: 16),
+              ],
             ),
-            const SizedBox(height: 20),
-            Text(
-              'أرقام الطوارئ المصرية',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 20),
-            _emergencyRow('123', 'الإسعاف', Icons.local_hospital_rounded, InqazTheme.primary),
-            _emergencyRow('122', 'الشرطة', Icons.local_police_rounded, InqazTheme.accent),
-            _emergencyRow('180', 'المطافئ (الحماية المدنية)', Icons.local_fire_department_rounded, InqazTheme.fireBadge),
-            _emergencyRow('128', 'شرطة المرور', Icons.traffic_rounded, InqazTheme.severeMedium),
-            const SizedBox(height: 16),
-          ],
+          ),
         ),
       ),
     );
@@ -344,17 +366,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Premium selection card with frosted glass background and glowing borders.
-class _ModeCard extends StatelessWidget {
+/// Premium selection card with glowing borders.
+class _MiniModeCard extends StatelessWidget {
   final String title;
-  final String subtitle;
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
 
-  const _ModeCard({
+  const _MiniModeCard({
     required this.title,
-    required this.subtitle,
     required this.icon,
     required this.color,
     required this.onTap,
@@ -364,101 +384,320 @@ class _ModeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              InqazTheme.surface,
-              InqazTheme.surface.withOpacity(0.7),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(20),
+          color: InqazTheme.surface,
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: color.withOpacity(0.25),
+            color: color.withOpacity(0.2),
             width: 1.5,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: color.withOpacity(0.05),
-              blurRadius: 16,
-              spreadRadius: 1,
-            ),
-          ],
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    color.withOpacity(0.15),
-                    color.withOpacity(0.05),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified custom giant circular Panic Button widget with neon rings and pulsing ripples.
+class _PanicButton extends StatelessWidget {
+  final List<CameraDescription> cameras;
+  const _PanicButton({Key? key, required this.cameras}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: GestureDetector(
+        onTap: () => _showEmergencyChoice(context),
+        child: SizedBox(
+          width: 170,
+          height: 170,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // Outer Ripple 2
+              Container(
+                width: 170,
+                height: 170,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: InqazTheme.primary.withOpacity(0.04),
+                  border: Border.all(
+                    color: InqazTheme.primary.withOpacity(0.1),
+                    width: 1.5,
+                  ),
+                ),
+              ).animate(onPlay: (c) => c.repeat()).scale(
+                    duration: 1800.ms,
+                    begin: const Offset(0.7, 0.7),
+                    end: const Offset(1.15, 1.15),
+                    curve: Curves.easeOut,
+                  ).fadeOut(duration: 1800.ms),
+
+              // Outer Ripple 1
+              Container(
+                width: 140,
+                height: 140,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: InqazTheme.primary.withOpacity(0.06),
+                  border: Border.all(
+                    color: InqazTheme.primary.withOpacity(0.2),
+                    width: 1.5,
+                  ),
+                ),
+              ).animate(onPlay: (c) => c.repeat()).scale(
+                    duration: 1400.ms,
+                    begin: const Offset(0.8, 0.8),
+                    end: const Offset(1.1, 1.1),
+                    curve: Curves.easeOut,
+                  ).fadeOut(duration: 1400.ms),
+
+              // Inner Glowing Pulse
+              Container(
+                width: 115,
+                height: 115,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    colors: [
+                      InqazTheme.primary,
+                      Color(0xFFFF0055),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: InqazTheme.primary.withOpacity(0.45),
+                      blurRadius: 24,
+                      spreadRadius: 2,
+                    ),
                   ],
                 ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: color.withOpacity(0.2), width: 1),
-              ),
-              child: Icon(icon, size: 32, color: color),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          color: color,
-                        ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.emergency_share_rounded,
+                      color: Colors.white,
+                      size: 36,
+                    ).animate(onPlay: (c) => c.repeat(reverse: true))
+                     .scale(duration: 800.ms, begin: const Offset(0.9, 0.9), end: const Offset(1.1, 1.1)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'استجابة فورية',
+                      style: GoogleFonts.cairo(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: color.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: color.withOpacity(0.3), width: 1),
+                    ),
+                    const Text(
+                      'PANIC TRIGGER',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showEmergencyChoice(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: InqazTheme.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+      ),
+      barrierColor: Colors.black.withOpacity(0.75),
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: InqazTheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+          border: Border.all(color: InqazTheme.cardBorder, width: 1.5),
+        ),
+        padding: const EdgeInsets.fromLTRB(24, 30, 24, 8),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 50,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: InqazTheme.cardBorder,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'اختر نوع الطوارئ لبدء فحص الـ AI',
+                  style: GoogleFonts.cairo(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: InqazTheme.textPrimary,
+                  ),
+                ),
+                const Text(
+                  'SELECT MODE TO DEPLOY EDGE-AI INFERENCE',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: InqazTheme.textSecondary,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                
+                // Bystander emergency button (Massive & Red)
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => BystanderModeScreen(cameras: cameras)),
+                    );
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [InqazTheme.primary, Color(0xFFC084FC)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: InqazTheme.primary.withOpacity(0.2),
+                          blurRadius: 12,
+                          spreadRadius: 1,
                         ),
-                        child: Text(
-                          title.contains('Driver') ? 'CV CORE v3.1' : 'POSE NET v2.0',
-                          style: TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.bold,
-                            color: color,
-                            letterSpacing: 0.5,
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.person_search_rounded, color: Colors.white, size: 36),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'إصابة شخص أو حادث مشاة',
+                                style: GoogleFonts.cairo(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const Text(
+                                'Bystander Injury & Triage Scan',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: InqazTheme.textSecondary,
-                      fontWeight: FontWeight.w500,
+                        const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 20),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                
+                const SizedBox(height: 16),
+                
+                // Driver emergency button (Blue & indigo)
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => DriverModeScreen(cameras: cameras)),
+                    );
+                  },
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
+                    decoration: BoxDecoration(
+                      color: InqazTheme.surfaceLight,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: InqazTheme.accent.withOpacity(0.4),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.directions_car_filled_rounded, color: InqazTheme.accent, size: 36),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'تصادم سيارة أو حريق طريق',
+                                style: GoogleFonts.cairo(
+                                  color: InqazTheme.textPrimary,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const Text(
+                                'Driver Accident & Dashcam Scan',
+                                style: TextStyle(
+                                  color: InqazTheme.textSecondary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.arrow_forward_ios_rounded, color: InqazTheme.textSecondary, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
             ),
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              color: color.withOpacity(0.6),
-              size: 16,
-            ),
-          ],
+          ),
         ),
       ),
     );

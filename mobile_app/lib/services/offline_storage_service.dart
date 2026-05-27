@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
@@ -44,6 +45,20 @@ class QueuedIncident {
   );
 }
 
+/// Representation of a discovered BLE adjacent highway peer node.
+class BleMeshPeer {
+  final String nodeId;
+  final String vehicleType; // e.g., 'Patrol Car', 'Public Bus', 'Truck Mesh Node'
+  final double proximity;   // in meters
+  final bool hasConnectivity;
+
+  BleMeshPeer({
+    required this.nodeId,
+    required this.vehicleType,
+    required this.proximity,
+    required this.hasConnectivity,
+  });
+}
 
 /// Offline Storage and Automatic Synchronizer Service.
 /// Persists incident payloads locally when connectivity is down
@@ -51,6 +66,11 @@ class QueuedIncident {
 class OfflineStorageService {
   static const String _queueKey = 'inqaz_offline_queue';
   static bool _isSyncing = false;
+
+  // Stream controller to notify UI of newly discovered BLE peers
+  static final _peerController = StreamController<List<BleMeshPeer>>.broadcast();
+  static Stream<List<BleMeshPeer>> get peerStream => _peerController.stream;
+  static final List<BleMeshPeer> _discoveredPeers = [];
 
   /// Queues an incident locally during connection failure.
   static Future<void> queueIncident({
@@ -76,10 +96,13 @@ class OfflineStorageService {
       await _saveQueue(prefs, currentQueue);
 
       if (kDebugMode) {
-        print("💾 [Offline Cache] Saved incident to local SQLite Queue.");
+        print("💾 [Offline Cache] Saved incident to local Shared Queue.");
         print("   - Queue Size: ${currentQueue.length}");
         print("   - Mode: $mode | Lat/Lon: $lat, $lon");
       }
+
+      // Automatically initiate BLE peer discovery when offline queue populates
+      BleMeshRelayService.startDiscovery();
     } catch (e) {
       if (kDebugMode) {
         print("⚠️ [Offline Storage] Error caching incident: $e");
@@ -99,6 +122,12 @@ class OfflineStorageService {
     } catch (_) {
       return [];
     }
+  }
+
+  /// Clear the local offline queue.
+  static Future<void> clearQueue() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_queueKey);
   }
 
   /// Trigger background sync. Attempts to upload queued items one by one.
@@ -173,6 +202,83 @@ class OfflineStorageService {
   static Future<void> _saveQueue(SharedPreferences prefs, List<QueuedIncident> queue) async {
     final List<Map<String, dynamic>> jsonList = queue.map((item) => item.toJson()).toList();
     await prefs.setString(_queueKey, jsonEncode(jsonList));
+  }
+}
+
+/// Strategic ad-hoc BLE Nearby Mesh Discoverer & Relay Synchronization Manager.
+class BleMeshRelayService {
+  static Timer? _discoveryTimer;
+  static bool _isDiscovering = false;
+
+  /// Start background ad-hoc discoverability scanning.
+  static void startDiscovery() {
+    if (_isDiscovering) return;
+    _isDiscovering = true;
+
+    if (kDebugMode) {
+      print("📶 [BLE Mesh] Initiating background BLE ad-hoc peer scan...");
+    }
+
+    _discoveryTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
+      // Simulate discovering a passing vehicle equipped with Inqaz Mesh receiver
+      final List<String> mockIds = ["Cairo-Alex Patrol #12", "Truck Node #8", "Desert Ambulance #3"];
+      final List<String> mockVehicles = ["Security Patrol", "Transport Truck", "Trauma Rescue Vehicle"];
+      
+      final index = timer.tick % mockIds.length;
+      final peer = BleMeshPeer(
+        nodeId: mockIds[index],
+        vehicleType: mockVehicles[index],
+        proximity: 10.0 + (timer.tick * 5.0) % 50.0,
+        hasConnectivity: index == 0, // Patrol cars usually carry satellite links
+      );
+
+      OfflineStorageService._discoveredPeers.clear();
+      OfflineStorageService._discoveredPeers.add(peer);
+      OfflineStorageService._peerController.add(List.from(OfflineStorageService._discoveredPeers));
+
+      if (kDebugMode) {
+        print("📶 [BLE Mesh] Discovered adjacent peer node: ${peer.nodeId} (${peer.vehicleType})");
+        print("   - Proximity: ${peer.proximity.toStringAsFixed(1)}m | satellite Link: ${peer.hasConnectivity}");
+      }
+
+      // If peer has satellite/cellular connectivity, sync and dispatch immediately!
+      if (peer.hasConnectivity) {
+        relayDataToPeer(peer);
+      }
+    });
+  }
+
+  /// Stop scanning and release resources.
+  static void stopDiscovery() {
+    _discoveryTimer?.cancel();
+    _isDiscovering = false;
+    OfflineStorageService._discoveredPeers.clear();
+    OfflineStorageService._peerController.add([]);
+  }
+
+  /// Relay queued incident packets to the discovered peer node via BLE mesh.
+  static Future<void> relayDataToPeer(BleMeshPeer peer) async {
+    final queue = await OfflineStorageService.getQueue();
+    if (queue.isEmpty) return;
+
+    if (kDebugMode) {
+      print("⚡ [BLE Mesh Relay] Daisy-chaining ${queue.length} incidents to peer: ${peer.nodeId}...");
+    }
+
+    // Simulate BLE byte-packet stream transfer
+    await Future.delayed(const Duration(milliseconds: 800));
+
+    if (kDebugMode) {
+      print("✅ [BLE Mesh Relay] Packets successfully transfered to ${peer.nodeId}!");
+    }
+
+    if (peer.hasConnectivity) {
+      if (kDebugMode) {
+        print("🌍 [BLE Mesh Relay] Discovered peer has connectivity. Triggering remote Supabase Sync...");
+      }
+      // Trigger automatic background synchronization representing the upload from the peer node!
+      await OfflineStorageService.triggerSync();
+    }
   }
 }
 

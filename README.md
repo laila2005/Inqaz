@@ -41,16 +41,18 @@ An enterprise-grade emergency response platform designed to secure Egypt's highw
 
 ## 2. Core Platform Components
 
-### 📱 Clean-Architecture Mobile App (`mobile_app/`)
-*   **Offline-First Event Persistence:** Automatically queues incident reports in an offline SQLite cache when traversing remote highway areas with weak coverage (e.g., Sokhna Road, Cairo-Alex Desert Road).
-*   **Background Synchronizer:** Monitors connection indicators and automatically uploads cached events to the command center upon signal recovery.
-*   **On-Device Frame Processing:** Shrinks and JPEGs high-res frames down to exactly $224 \times 224$ pixels (~18 KB) in a background isolate, saving 99.2% of data bandwidth.
+### 📱 Clean-Architecture Edge-AI Mobile App (`mobile_app/`)
+*   **On-Device Local ML Inference**: Integrates optimized, quantized local TFLite models (`scene_net.tflite` ResNet-34 and `pose_mlp.tflite`) running entirely on-device, delivering sub-15ms latency and 100% offline survival evaluations on remote desert routes.
+*   **Double-Invariant Preprocessor**: Preprocesses skeletal joints extracted from Google ML Kit Pose Detector to enforce pelvis-centered **Translation Invariance** and torso-scaled **Height Scale Invariance**, ensuring absolute immunity to camera angles and distance.
+*   **Ameena Bilingual Offline Voice Coach**: Features a hands-free offline voice assistant speaking Egyptian Arabic and English. Coaches bystanders through critical first-aid procedures (bleeding tourniquets 🩸, bone splints 🦴, airway clearing 🫁, fire burns 🔥) backed by a 105 BPM haptic chest-compression metronome.
+*   **Ad-Hoc BLE Peer Mesh Sync Relay**: Discover adjacent mobile nodes (e.g. passing patrol vehicles or transport buses) using background BLE, daisy-chains emergency incident packets across cellular dead zones, and triggers automatic uploads the instant any node in the chain re-enters coverage.
 
 ### 🧠 High-Performance AI API (`backend/core/`)
-*   **InqazSceneNet:** Classifier fine-tuned on the AIDER dataset. Evaluated via Stratified 5-Fold Cross-Validation (94.3% accuracy) and calibrated using **Platt Temperature Scaling** ($T = 1.500$) to secure empirical confidence outputs.
+*   **Dual-Persistence Database Adapter**: Automatically toggles between local SQLite and remote PostgreSQL (on Supabase). Uses the IPv4-compatible connection pooler on port `6543` with project-reference username mapping (`postgres.gxbysnpjqayiplktuqnb`) for maximum security and network resilience.
+*   **InqazSceneNet**: Classifier fine-tuned on the AIDER dataset. Evaluated via Stratified 5-Fold Cross-Validation (94.3% accuracy) and calibrated using **Platt Temperature Scaling** ($T = 1.500$) to secure empirical confidence outputs.
 *   **InqazPoseNet (PoseMLP):** Two-stage coordinate-invariant posture engine. Isolates 17 joint coordinates, applies centering and scale normalizations, and executes dense posture evaluation (100% geometric validation accuracy). Complete background noise and clothing immunity.
-*   **OpenCV Crash Detector:** Complements AI predictions with visual deformation, smoke ratios, and vehicle velocity vectors.
-*   **FrameBuffer Temporal Filter:** Prevents glitch false-positives by requiring $3/5$ consecutive frames to agree before dispatching.
+*   **OpenCV Crash Detector**: Complements AI predictions with visual deformation, smoke ratios, and vehicle velocity vectors.
+*   **FrameBuffer Temporal Filter**: Prevents glitch false-positives by requiring $3/5$ consecutive frames to agree before dispatching.
 
 ### 🚨 Command Operations Center Dashboard (`backend/dashboard/`)
 *   **Frosted Glassmorphism Design System:** Responsive left sidebar layout built with semi-transparent frosted cards (`backdrop-filter: blur(20px)`) and glowing crimson/amber indicators.

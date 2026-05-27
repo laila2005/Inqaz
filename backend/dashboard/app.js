@@ -18,6 +18,7 @@ let mapMarkers = [];
 let darkTileLayer = null;
 let satelliteTileLayer = null;
 let currentHeatLayer = null;
+let activeRouteLayer = null;
 let mapIncidentsCached = [];
 let typeChart = null;
 let trendChart = null;
@@ -147,7 +148,7 @@ function hideLogin() {
 }
 
 async function secureFetch(url, options = {}) {
-    const token = localStorage.getItem('inqaz_token');
+    let token = localStorage.getItem('inqaz_token');
     if (!token) {
         showLogin();
         throw new Error("No token found");
@@ -156,9 +157,31 @@ async function secureFetch(url, options = {}) {
         ...options.headers,
         'Authorization': `Bearer ${token}`
     };
-    const resp = await window.fetch(url, options);
+    let resp = await window.fetch(url, options);
     if (resp.status === 401) {
+        const refreshToken = localStorage.getItem('inqaz_refresh_token');
+        if (refreshToken) {
+            console.log("[Auth] Access token expired, attempting sliding refresh...");
+            try {
+                const refreshResp = await window.fetch(`${API_BASE}/api/v1/auth/refresh`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: refreshToken })
+                });
+                if (refreshResp.ok) {
+                    const refreshData = await refreshResp.json();
+                    localStorage.setItem('inqaz_token', refreshData.access_token);
+                    localStorage.setItem('inqaz_refresh_token', refreshData.refresh_token);
+                    console.log("[Auth] Dynamic token rotation successful. Re-attempting telemetry fetch.");
+                    options.headers['Authorization'] = `Bearer ${refreshData.access_token}`;
+                    return await window.fetch(url, options);
+                }
+            } catch (err) {
+                console.error("[Auth] Sliding session refresh failed:", err);
+            }
+        }
         localStorage.removeItem('inqaz_token');
+        localStorage.removeItem('inqaz_refresh_token');
         showLogin();
         throw new Error("Session expired, please re-authenticate");
     }
@@ -862,8 +885,48 @@ function calculateEgyptHospitalETA(lat, lon) {
         govRegion: nearest.governorate[activeLang],
         distance: minDistance.toFixed(1),
         etaMin: travelTimeMinutes,
-        routingDirections: nearest.route[activeLang]
+        routingDirections: nearest.route[activeLang],
+        hospitalLat: nearest.lat,
+        hospitalLon: nearest.lon
     };
+}
+
+async function enhanceHospitalRoutingWithOSRM(incidentLat, incidentLon, targetHospitalLat, targetHospitalLon) {
+    try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${incidentLon},${incidentLat};${targetHospitalLon},${targetHospitalLat}?overview=full&geometries=geojson`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("OSRM request failed");
+        const data = await resp.json();
+        if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+            const route = data.routes[0];
+            const distanceKm = route.distance / 1000;
+            const durationMins = Math.max(Math.round(route.duration / 60), 2);
+            
+            // Progressive Map Overlay: Draw neon driving polyline along highway grid
+            if (incidentMap && route.geometry) {
+                if (activeRouteLayer) {
+                    incidentMap.removeLayer(activeRouteLayer);
+                }
+                activeRouteLayer = L.geoJSON(route.geometry, {
+                    style: {
+                        color: '#f43f5e', // Glowing Neon Rose
+                        weight: 5,
+                        opacity: 0.8,
+                        dashArray: '8, 8',
+                        lineJoin: 'round'
+                    }
+                }).addTo(incidentMap);
+            }
+            
+            return {
+                distance: distanceKm.toFixed(1),
+                etaMin: durationMins
+            };
+        }
+    } catch (e) {
+        console.warn("OSRM real routing failed, using Haversine estimation as active fallback:", e);
+    }
+    return null;
 }
 
 // ── 10. Open Incident Modal Panel ────────────────────────────────────────────
@@ -883,6 +946,10 @@ async function openIncidentDetail(id) {
 function closeModal() {
     document.getElementById('modal-overlay').classList.remove('open');
     activeIncidentId = null;
+    if (activeRouteLayer && incidentMap) {
+        incidentMap.removeLayer(activeRouteLayer);
+        activeRouteLayer = null;
+    }
 }
 
 function renderIncidentModal(incident, activity) {
@@ -1038,7 +1105,7 @@ function renderIncidentModal(incident, activity) {
                     </div>
                     <div>
                         <div class="label">${t('eta')}</div>
-                        <div style="font-size: 15px; color: var(--warning); margin-top: 4px; font-weight:800;">
+                        <div id="osrm-eta-value" style="font-size: 15px; color: var(--warning); margin-top: 4px; font-weight:800;">
                             ⏱️ ${telemetryRouter.etaMin} ${activeLang === 'ar' ? 'دقائق' : 'minutes'} (${telemetryRouter.distance} km)
                         </div>
                     </div>
@@ -1155,6 +1222,32 @@ function renderIncidentModal(incident, activity) {
     if (badgeEl) {
         badgeEl.className = `modal-badge ${badgeSeverity}`;
         badgeEl.textContent = incident.severity_tier;
+    }
+
+    // Trigger OSRM asynchronous real-road routing enhancement
+    if (telemetryRouter && incident.gps_lat && incident.gps_lon) {
+        setTimeout(async () => {
+            const osrmResult = await enhanceHospitalRoutingWithOSRM(
+                incident.gps_lat, 
+                incident.gps_lon, 
+                telemetryRouter.hospitalLat, 
+                telemetryRouter.hospitalLon
+            );
+            if (osrmResult) {
+                // Update ETA display dynamically with high-trust badge
+                const etaElement = document.getElementById('osrm-eta-value');
+                if (etaElement) {
+                    etaElement.innerHTML = `⏱️ ${osrmResult.etaMin} ${activeLang === 'ar' ? 'دقائق' : 'minutes'} (${osrmResult.distance} km) <span style="font-size: 9px; font-weight:700; background:rgba(16, 185, 129, 0.15); padding: 3px 6px; border-radius: 4px; color:#10B981; margin-left: 6px; display:inline-block; border:1px solid rgba(16, 185, 129, 0.3)">Real Road (OSRM)</span>`;
+                    etaElement.style.color = '#10B981'; // Success Green
+                }
+                
+                // Update quick note button values dynamically
+                const smsBtns = document.querySelectorAll('.sms-dispatch-panel .quick-note-btn');
+                if (smsBtns && smsBtns.length > 0) {
+                    smsBtns[0].setAttribute('onclick', `selectSMSTemplate('emergency', '${osrmResult.etaMin}', '${telemetryRouter.hospitalName}')`);
+                }
+            }
+        }, 100);
     }
 }
 
@@ -1507,6 +1600,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (resp.ok) {
                     const data = await resp.json();
                     localStorage.setItem('inqaz_token', data.access_token);
+                    localStorage.setItem('inqaz_refresh_token', data.refresh_token);
                     // Store dynamic operator details for lifecycle logs
                     localStorage.setItem('inqaz_operator_name', user === 'admin' ? 'Officer Ahmed' : user);
                     localStorage.setItem('inqaz_operator_role', user === 'admin' ? 'Chief Dispatcher' : 'Tactical Dispatcher');

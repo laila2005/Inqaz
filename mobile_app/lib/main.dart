@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'screens/home_screen.dart';
 import 'theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final cameras = await availableCameras();
-  runApp(InqazApp(cameras: cameras));
+  runApp(
+    ProviderScope(
+      child: InqazApp(cameras: cameras),
+    ),
+  );
 }
+
+
 
 class InqazApp extends StatelessWidget {
   final List<CameraDescription> cameras;

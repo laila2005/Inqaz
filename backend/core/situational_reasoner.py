@@ -1,5 +1,5 @@
 import json
-from typing import Dict, List
+from typing import Dict, List, Any
 
 class SituationalReasoner:
     """
@@ -15,8 +15,8 @@ class SituationalReasoner:
         scene_class: str,
         scene_confidence: float,
         mci_triage: Dict[str, int],
-        location_meta: Dict[str, dynamic] = None
-    ) -> Dict[str, dynamic]:
+        location_meta: Dict[str, Any] = None
+    ) -> Dict[str, Any]:
         """
         Analyze the whole crisis situation and generate actionable briefs, hazard levels,
         and next-step instructions.

@@ -1,6 +1,5 @@
-import 'dart:convert';
 import 'dart:math' as math;
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
@@ -21,7 +20,7 @@ class LocalInferenceService {
   bool get isReady => _modelsLoaded;
 
   // COCO Joints definition (17 standard body landmarks)
-  static const Map<int, PoseLandmarkType> _cocoToMlKitMap = {
+  static const Map<int, PoseLandmarkType> cocoToMlKitMap = {
     0: PoseLandmarkType.nose,
     1: PoseLandmarkType.leftEye,
     2: PoseLandmarkType.rightEye,
@@ -80,9 +79,9 @@ class LocalInferenceService {
       );
 
       _modelsLoaded = true;
-      print('[Inqaz Edge-AI] Successfully loaded quantized on-device classifiers.');
+      debugPrint('[Inqaz Edge-AI] Successfully loaded quantized on-device classifiers.');
     } catch (e) {
-      print('[Inqaz Edge-AI] Failed to load local TFLite models: $e');
+      debugPrint('[Inqaz Edge-AI] Failed to load local TFLite models: $e');
     }
   }
 
@@ -160,7 +159,7 @@ class LocalInferenceService {
         'local_inference': true,
       };
     } catch (e) {
-      print('[Inqaz Edge-AI] Scene inference error: $e');
+      debugPrint('[Inqaz Edge-AI] Scene inference error: $e');
       return _safeSceneResult();
     }
   }
@@ -192,7 +191,7 @@ class LocalInferenceService {
       List<double> centeredY = [];
 
       for (int i = 0; i < 17; i++) {
-        PoseLandmarkType type = _cocoToMlKitMap[i]!;
+        PoseLandmarkType type = cocoToMlKitMap[i]!;
         PoseLandmark? lm = landmarks[type];
 
         if (lm == null) {
@@ -307,7 +306,7 @@ class LocalInferenceService {
         'local_inference': true,
       };
     } catch (e) {
-      print('[Inqaz Edge-AI] Pose inference error: $e');
+      debugPrint('[Inqaz Edge-AI] Pose inference error: $e');
       return _safePoseResult();
     }
   }

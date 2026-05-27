@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@200;300;400;500;600;700;800;900&family=Outfit:wght@100;200;300;400;500;600;700;800;900&display=swap');
+
+@theme {
+  --color-background: #0a0a0c;
+  --color-surface: rgba(20, 20, 25, 0.4);
+  --color-surfaceLight: rgba(255, 255, 255, 0.03);
+  --color-primary: #22d3ee;
+  --color-primaryGlow: rgba(34, 211, 238, 0.3);
+  --color-severe: #ef4444;
+  --color-severeMedium: #f59e0b;
+  --color-severeGlow: rgba(239, 68, 68, 0.35);
+  --color-textPrimary: #ffffff;
+  --color-textSecondary: #a1a1aa;
+  --color-borderGlass: rgba(255, 255, 255, 0.08);
+  --color-borderGlassGlow: rgba(255, 255, 255, 0.15);
+
+  --font-cairo: 'Cairo', sans-serif;
+  --font-sans: 'Outfit', 'Inter', sans-serif;
+
+  --shadow-cyber: 0 0 15px rgba(34, 211, 238, 0.2);
+  --shadow-cyberSevere: 0 0 15px rgba(239, 68, 68, 0.25);
+}
+
+body {
+  background-color: #0a0a0c;
+  color: #ffffff;
+  font-family: 'Outfit', 'Inter', sans-serif;
+  overflow-x: hidden;
+}
+
+/* Custom Neon Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(10, 10, 12, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.2);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.5);
+}
+
+/* Premium Glassmorphism Cairo UI Cards */
+.glass-panel {
+  background: rgba(15, 15, 20, 0.45);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+}
+
+.glass-card {
+  background: rgba(20, 20, 25, 0.35);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card:hover {
+  background: rgba(30, 30, 35, 0.5);
+  border-color: rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 36px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* Neon Glowing Badges */
+.neon-border-cyan {
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.15);
+  border-color: rgba(34, 211, 238, 0.3);
+}
+
+.neon-border-red {
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.neon-border-amber {
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+/* Ambient Ripple */
+.pulse-ripple {
+  animation: ripple 2s infinite ease-in-out;
+}
+
+@keyframes ripple {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.2), 0 0 0 4px rgba(34, 211, 238, 0.1);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgba(34, 211, 238, 0), 0 0 0 16px rgba(34, 211, 238, 0);
+  }
+}

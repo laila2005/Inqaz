@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/analysis_result.dart';
 import '../models/dispatch_report.dart';
+import 'signature_service.dart';
 
 /// Full v3.1 API service for communicating with the ResNet-34 backend.
 class ApiService {
@@ -83,21 +84,114 @@ class ApiService {
     return _analyzeBatch('/api/v1/analyze/injury/batch', base64Images, gpsLat, gpsLon);
   }
 
+  /// Send structured pose keypoints for multi-person triage (Vulnerability C).
+  static Future<ApiResponse> analyzeInjuryKeypoints(
+    List<List<List<double>>> skeletons, {
+    double gpsLat = 30.0444,
+    double gpsLon = 31.2357,
+  }) async {
+    try {
+      final bodyStr = jsonEncode({
+        'skeletons': skeletons,
+        'gps_lat': gpsLat,
+        'gps_lon': gpsLon,
+      });
+      final signature = SignatureService.calculateSignature(bodyStr);
+
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl/api/v1/analyze/injury/keypoints'),
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Inqaz-API-Key': SignatureService.apiKey,
+              'X-Inqaz-Signature': signature,
+            },
+            body: bodyStr,
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final analysisMap = body['analysis'] as Map<String, dynamic>? ?? {};
+        final highestUrgency = analysisMap['highest_urgency'] as String? ?? 'SAFE';
+        
+        // Convert into standard AnalysisResult for mobile HUD display compatibility
+        String topPred = 'SAFE';
+        if (highestUrgency == 'CRITICAL') {
+          topPred = 'SEVERE_INJURY';
+        } else if (highestUrgency == 'MEDIUM') {
+          topPred = 'MILD_INJURY';
+        }
+        
+        int severityScore = 0;
+        String tier = 'MILD';
+        if (highestUrgency == 'CRITICAL') {
+          severityScore = 85;
+          tier = 'SEVERE';
+        } else if (highestUrgency == 'MEDIUM') {
+          severityScore = 45;
+          tier = 'MEDIUM';
+        } else if (highestUrgency == 'LOW') {
+          severityScore = 20;
+          tier = 'MILD';
+        }
+
+        final analysis = AnalysisResult(
+           topPrediction: topPred,
+           topConfidence: 100.0,
+           allScores: {
+             'SEVERE_INJURY': highestUrgency == 'CRITICAL' ? 100.0 : 0.0,
+             'MILD_INJURY': highestUrgency == 'MEDIUM' ? 100.0 : 0.0,
+             'SAFE': highestUrgency == 'SAFE' || highestUrgency == 'LOW' ? 100.0 : 0.0,
+           },
+           severityScore: severityScore,
+           tier: tier,
+           requiresDispatch: analysisMap['requires_dispatch'] as bool? ?? false,
+           multiFrameStatus: (analysisMap['requires_dispatch'] as bool? ?? false) ? 'EMERGENCY_CONFIRMED' : 'MONITORING',
+           confirmedEmergency: analysisMap['requires_dispatch'] as bool? ?? false,
+        );
+
+        DispatchReport? dispatch;
+        if (body['dispatch'] != null) {
+          dispatch = DispatchReport.fromJson(body['dispatch'] as Map<String, dynamic>);
+        }
+        return ApiResponse(analysis: analysis, dispatch: dispatch);
+      } else {
+        return ApiResponse(
+          analysis: AnalysisResult.empty(),
+          error: 'خطأ في خادم الإحداثيات: ${response.statusCode}',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(
+        analysis: AnalysisResult.empty(),
+        error: 'خطأ في إرسال الإحداثيات: $e',
+      );
+    }
+  }
+
   // ── Private Helpers ─────────────────────────────────────────────────
 
   static Future<ApiResponse> _analyzeFrame(
     String endpoint, String base64Image, double lat, double lon,
   ) async {
     try {
+      final bodyStr = jsonEncode({
+        'image_base64': base64Image,
+        'gps_lat': lat,
+        'gps_lon': lon,
+      });
+      final signature = SignatureService.calculateSignature(bodyStr);
+
       final response = await http
           .post(
             Uri.parse('$_baseUrl$endpoint'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'image_base64': base64Image,
-              'gps_lat': lat,
-              'gps_lon': lon,
-            }),
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Inqaz-API-Key': SignatureService.apiKey,
+              'X-Inqaz-Signature': signature,
+            },
+            body: bodyStr,
           )
           .timeout(const Duration(seconds: 15));
 

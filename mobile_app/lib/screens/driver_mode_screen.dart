@@ -3,25 +3,31 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../theme.dart';
 import '../services/api_service.dart';
 import '../services/location_service.dart';
+import '../services/state_providers.dart';
+import '../services/isolate_inference_service.dart';
 import '../services/image_compression_service.dart';
 import '../services/offline_storage_service.dart';
 import '../models/analysis_result.dart';
 import '../widgets/severity_gauge.dart';
 import '../widgets/ai_breakdown_card.dart';
 import 'dispatch_screen.dart';
+import '../services/local_inference_service.dart';
+import '../models/dispatch_report.dart';
 
-class DriverModeScreen extends StatefulWidget {
+class DriverModeScreen extends ConsumerStatefulWidget {
   final List<CameraDescription> cameras;
   const DriverModeScreen({Key? key, required this.cameras}) : super(key: key);
 
   @override
-  State<DriverModeScreen> createState() => _DriverModeScreenState();
+  ConsumerState<DriverModeScreen> createState() => _DriverModeScreenState();
 }
 
-class _DriverModeScreenState extends State<DriverModeScreen> {
+class _DriverModeScreenState extends ConsumerState<DriverModeScreen> {
+
   late CameraController _camera;
   bool _isInit = false;
   bool _isProcessing = false;
@@ -34,8 +40,11 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
   void initState() {
     super.initState();
     _initCamera();
-    LocationService.updateLocation();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(locationProvider.notifier).refreshLocation();
+    });
   }
+
 
   Future<void> _initCamera() async {
     if (widget.cameras.isEmpty) return;
@@ -68,27 +77,137 @@ class _DriverModeScreenState extends State<DriverModeScreen> {
       // Bandwidth Optimization: Pre-scale and compress image locally
       final compressedBase64 = await ImageCompressionService.scaleAndCompressFrame(bytes);
 
+      final currentLoc = ref.read(locationProvider);
       final response = await ApiService.analyzeCrash(
         compressedBase64,
-        gpsLat: LocationService.lastLat,
-        gpsLon: LocationService.lastLon,
+        gpsLat: currentLoc.latitude,
+        gpsLon: currentLoc.longitude,
       );
 
       if (mounted) {
         if (response.hasError) {
-          // Offline Incident Triage: Cache locally when internet fails
-          await OfflineStorageService.queueIncident(
-            mode: 'crash',
-            base64Image: compressedBase64,
-            lat: LocationService.lastLat,
-            lon: LocationService.lastLon,
-          );
-          
-          setState(() {
-            _framesSent++;
-            _error = 'تم حفظ لقطة الحادث محلياً لعدم توفر شبكة. سيتم الإرسال تلقائياً فور عودة الاتصال.';
-          });
+          // ── Local Edge-AI ResNet-34 Scene Triage Fallback ───────────────────
+          try {
+            // Run preprocessing and ResNet-34 scene inference inside background Isolate!
+            final localResult = await IsolateInferenceService().classifySceneBg(bytes);
+
+            // Map scene predictions to standard visual dashboard tags
+            String topPred = 'SAFE';
+            if (localResult['top_prediction'] == 'fire') {
+              topPred = 'VEHICLE_FIRE';
+            } else if (localResult['top_prediction'] == 'collapsed_building') {
+              topPred = 'SEVERE_CRASH';
+            } else if (localResult['top_prediction'] == 'traffic_accident') {
+              topPred = 'MODERATE_CRASH';
+            } else if (localResult['top_prediction'] == 'flood') {
+              topPred = 'MILD_CRASH';
+            }
+
+            final double confidence = (localResult['top_confidence'] as num).toDouble();
+
+            final localAnalysis = AnalysisResult(
+              topPrediction: topPred,
+              topConfidence: confidence,
+              allScores: {
+                'SEVERE_CRASH': localResult['top_prediction'] == 'collapsed_building' ? confidence : 0.0,
+                'MODERATE_CRASH': localResult['top_prediction'] == 'traffic_accident' ? confidence : 0.0,
+                'MILD_CRASH': localResult['top_prediction'] == 'flood' ? confidence : 0.0,
+                'VEHICLE_FIRE': localResult['top_prediction'] == 'fire' ? confidence : 0.0,
+                'SAFE': localResult['top_prediction'] == 'normal' ? confidence : 0.0,
+              },
+              severityScore: localResult['severity_score'],
+              tier: localResult['tier'],
+              requiresDispatch: localResult['requires_dispatch'],
+              multiFrameStatus: localResult['requires_dispatch'] ? 'EMERGENCY_CONFIRMED' : 'MONITORING',
+              confirmedEmergency: localResult['requires_dispatch'],
+            );
+
+            // Cache locally when offline for ad-hoc BLE Nearby Mesh relays
+            await OfflineStorageService.queueIncident(
+              mode: 'crash',
+              base64Image: compressedBase64,
+              lat: currentLoc.latitude,
+              lon: currentLoc.longitude,
+            );
+
+            setState(() {
+              _framesSent++;
+              _result = localAnalysis;
+              _error = 'تم حفظ لقطة الحادث محلياً لعدم توفر شبكة. تم إجراء التقييم الموضعي بالـ AI بنجاح.';
+            });
+
+            // If emergency confirmed locally, navigate to dispatch screen
+            if (localAnalysis.confirmedEmergency) {
+              _timer?.cancel();
+              if (mounted) {
+                // Generate a local offline mock dispatch report for immediate driver feedback
+                final mockDispatch = {
+                  'incident_id': 'L-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
+                  'scene_classification': localResult['top_prediction'].toString().toUpperCase(),
+                  'severity_score': localResult['severity_score'],
+                  'severity_tier': localResult['tier'],
+                  'ai_confidence': '${confidence.toStringAsFixed(1)}%',
+                  'priority': localResult['tier'] == 'SEVERE' ? 'CRITICAL' : 'HIGH',
+                  'gps': {'lat': currentLoc.latitude, 'lon': currentLoc.longitude},
+                  'google_maps_link': 'https://www.google.com/maps/search/?api=1&query=${currentLoc.latitude},${currentLoc.longitude}',
+                  'mode': 'SIMULATION',
+                  'arabic_summary': 'تقرير محلي: رصد ${localResult['top_prediction']} على الطريق السريع بنسبة ثقة ${confidence.toStringAsFixed(1)}%. تم إرسال الإنذار تلقائياً.',
+                  'dispatched_services': localResult['tier'] == 'SEVERE' 
+                      ? [
+                          {
+                            'service_name': 'Ambulance (الإسعاف)',
+                            'emergency_number': '123',
+                            'units_deployed': 2,
+                            'message': 'En route to highway incident',
+                            'status': 'SIMULATED',
+                          },
+                          {
+                            'service_name': 'Fire Department (الحماية المدنية)',
+                            'emergency_number': '180',
+                            'units_deployed': 1,
+                            'message': 'Dispatched for hazard mitigation',
+                            'status': 'SIMULATED',
+                          }
+                        ]
+                      : [
+                          {
+                            'service_name': 'Traffic Police (المرور)',
+                            'emergency_number': '128',
+                            'units_deployed': 1,
+                            'message': 'Dispatched for road control',
+                            'status': 'SIMULATED',
+                          }
+                        ],
+                  'timestamp': DateTime.now().toIso8601String(),
+                  'multi_frame_status': 'CONFIRMED',
+                  'emergency_confirmed': true,
+                  'action': 'DISPATCH_ALL',
+                };
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DispatchScreen(dispatch: DispatchReport.fromJson(mockDispatch)),
+                  ),
+                );
+              }
+            }
+          } catch (localError) {
+            // Securely queue incident locally even on preprocessor failure
+            await OfflineStorageService.queueIncident(
+              mode: 'crash',
+              base64Image: compressedBase64,
+              lat: currentLoc.latitude,
+              lon: currentLoc.longitude,
+            );
+
+            setState(() {
+              _framesSent++;
+              _error = 'تم حفظ لقطة الحادث محلياً لعدم توفر شبكة. خطأ في التحليل الموضعي: $localError';
+            });
+          }
         } else {
+
           setState(() {
             _framesSent++;
             _error = null;

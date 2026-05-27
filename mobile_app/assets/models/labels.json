@@ -1,0 +1,4 @@
+{
+  "scene_labels": ["fire", "collapsed_building", "traffic_accident", "flood", "normal"],
+  "pose_labels": ["bent", "kneeling", "lying", "sitting", "upright"]
+}

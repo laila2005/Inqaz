@@ -331,7 +331,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
                           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: InqazTheme.warningModerate,
+                          backgroundColor: InqazTheme.severeMedium,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           elevation: 4,

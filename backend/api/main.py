@@ -51,7 +51,13 @@ from backend.core.security import validate_mobile_signature
 
 # ── Application Bootstrap ────────────────────────────────────────────────────
 
+import mimetypes
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("text/css", ".css")
+
 app = FastAPI(
+
     title="Inqaz API",
     version="3.1.0",
     description="Egypt Emergency AI Backend + Command Center Dashboard",
@@ -84,6 +90,14 @@ DASHBOARD_DIR = os.path.join(os.path.dirname(__file__), "..", "dashboard")
 if os.path.exists(DASHBOARD_DIR):
     app.mount("/static", StaticFiles(directory=DASHBOARD_DIR), name="dashboard_static")
 
+# Serve React production dashboard static assets if present
+REACT_DASHBOARD_DIR = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "dashboard-react", "dist"))
+if os.path.exists(REACT_DASHBOARD_DIR):
+    react_assets_path = os.path.join(REACT_DASHBOARD_DIR, "assets")
+    if os.path.exists(react_assets_path):
+        app.mount("/assets", StaticFiles(directory=react_assets_path), name="react_assets")
+
+
 
 # ── Request Models ───────────────────────────────────────────────────────────
 
@@ -95,6 +109,12 @@ class FramePayload(BaseModel):
 
 class MultiFramePayload(BaseModel):
     images_base64: list[str]
+    gps_lat: float = 30.0444
+    gps_lon: float = 31.2357
+
+
+class KeypointPayload(BaseModel):
+    skeletons: list[list[list[float]]]  # list of N persons, each having 17 joints of [x,y] coordinates
     gps_lat: float = 30.0444
     gps_lon: float = 31.2357
 
@@ -128,17 +148,33 @@ SECRET_KEY = os.environ.get("INQAZ_SECRET_KEY", "inqaz_dev_key_change_in_product
 ALGORITHM  = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
+# In-memory sliding refresh token registry
+REFRESH_TOKENS: dict[str, str] = {}
+
+
+class RefreshPayload(BaseModel):
+    refresh_token: str
+
 
 def create_access_token(data: dict, expires_delta: timedelta):
     to_encode = data.copy()
     expire = datetime.utcnow() + expires_delta
-    to_encode.update({"exp": expire})
+    to_encode.update({"exp": expire, "type": "access"})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_refresh_token(data: dict, expires_delta: timedelta):
+    to_encode = data.copy()
+    expire = datetime.utcnow() + expires_delta
+    to_encode.update({"exp": expire, "type": "refresh"})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def get_current_user(token: str = Depends(oauth2_scheme)):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("type") != "access":
+            raise HTTPException(status_code=401, detail="Invalid token type, must be access token")
         username: str = payload.get("sub")
         if username is None:
             raise HTTPException(status_code=401, detail="Invalid credentials")
@@ -150,11 +186,53 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
 @app.post("/api/v1/auth/login")
 def login(form_data: OAuth2PasswordRequestForm = Depends()):
     if form_data.username == "admin" and form_data.password == "Inqaz2026!":
+        # Access token expires in 15 minutes for strict security session validation
         access_token = create_access_token(
-            data={"sub": form_data.username}, expires_delta=timedelta(hours=12)
+            data={"sub": form_data.username}, expires_delta=timedelta(minutes=15)
         )
-        return {"access_token": access_token, "token_type": "bearer"}
+        # Refresh token expires in 7 days to allow sliding sliding rotations
+        refresh_token = create_refresh_token(
+            data={"sub": form_data.username}, expires_delta=timedelta(days=7)
+        )
+        
+        REFRESH_TOKENS[refresh_token] = form_data.username
+        return {
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "token_type": "bearer"
+        }
     raise HTTPException(status_code=401, detail="Incorrect username or password")
+
+
+@app.post("/api/v1/auth/refresh")
+def refresh_session(payload: RefreshPayload):
+    try:
+        token_data = jwt.decode(payload.refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+        if token_data.get("type") != "refresh":
+            raise HTTPException(status_code=401, detail="Invalid token type, must be refresh token")
+        username = token_data.get("sub")
+        
+        if not username or payload.refresh_token not in REFRESH_TOKENS:
+            raise HTTPException(status_code=401, detail="Invalid or revoked refresh token")
+        
+        # Rotate refresh token (revoke old one)
+        del REFRESH_TOKENS[payload.refresh_token]
+        
+        new_access = create_access_token(
+            data={"sub": username}, expires_delta=timedelta(minutes=15)
+        )
+        new_refresh = create_refresh_token(
+            data={"sub": username}, expires_delta=timedelta(days=7)
+        )
+        
+        REFRESH_TOKENS[new_refresh] = username
+        return {
+            "access_token": new_access,
+            "refresh_token": new_refresh,
+            "token_type": "bearer"
+        }
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Expired or invalid refresh token")
 
 
 # ── Mobile API Endpoints ─────────────────────────────────────────────────────
@@ -242,6 +320,48 @@ def analyze_injury(payload: FramePayload, operator_name: str = Depends(validate_
 
         return {
             "analysis": validated_result,
+            "dispatch": dispatch_report,
+            "situational_reasoning": reasoning
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/analyze/injury/keypoints")
+def analyze_injury_keypoints(payload: KeypointPayload, operator_name: str = Depends(validate_mobile_signature)):
+    """
+    Edge Multi-Casualty coordinate endpoint: Accepts structured skeletons 
+    detected on-device via ML Kit, normalizes them, and runs PoseMLP in parallel 
+    to output a true multi-person triage count (Vulnerability C).
+    """
+    try:
+        triage_report = pose_ai.analyze_keypoints(payload.skeletons)
+        
+        dispatch_report = None
+        if triage_report.get("requires_dispatch"):
+            meta_analysis = {
+                "pose_class": triage_report["highest_urgency"],
+                "pose_confidence": 1.0,
+                "urgency": triage_report["highest_urgency"],
+                "immobility_score": 1.0 if triage_report["highest_urgency"] == "CRITICAL" else 0.6,
+                "requires_dispatch": True,
+                "mci_triage": triage_report["mci_triage"]
+            }
+            dispatch_report = alerter.dispatch_injury(
+                meta_analysis, 
+                (payload.gps_lat, payload.gps_lon), 
+                image_base64=""  # No heavy image upload needed, saving major highway bandwidth!
+            )
+            
+        reasoning = SituationalReasoner.analyze_situation(
+            scene_class=triage_report["highest_urgency"],
+            scene_confidence=100.0,
+            mci_triage=triage_report["mci_triage"],
+            location_meta={"lat": payload.gps_lat, "lon": payload.gps_lon}
+        )
+        
+        return {
+            "analysis": triage_report,
             "dispatch": dispatch_report,
             "situational_reasoning": reasoning
         }
@@ -344,10 +464,44 @@ def emergency_numbers():
 @app.get("/dashboard")
 def serve_dashboard():
     """Serve the Command Center Dashboard web app."""
+    # Try serving React dashboard first
+    REACT_DASHBOARD_DIR = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "dashboard-react", "dist"))
+    react_index = os.path.join(REACT_DASHBOARD_DIR, "index.html")
+    if os.path.exists(react_index):
+        return FileResponse(react_index, media_type="text/html")
+        
+    # Transparent fallback to the legacy dashboard if React bundle is missing
     index_path = os.path.join(DASHBOARD_DIR, "index.html")
     if os.path.exists(index_path):
         return FileResponse(index_path, media_type="text/html")
     raise HTTPException(status_code=404, detail="Dashboard not found")
+
+
+@app.get("/favicon.svg")
+def serve_favicon():
+    REACT_DASHBOARD_DIR = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "dashboard-react", "dist"))
+    fav = os.path.join(REACT_DASHBOARD_DIR, "favicon.svg")
+    if os.path.exists(fav):
+        return FileResponse(fav)
+    # fallback to old dashboard if not present
+    old_fav = os.path.join(DASHBOARD_DIR, "favicon.svg")
+    if os.path.exists(old_fav):
+        return FileResponse(old_fav)
+    raise HTTPException(status_code=404, detail="Favicon not found")
+
+
+@app.get("/icons.svg")
+def serve_icons():
+    REACT_DASHBOARD_DIR = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "dashboard-react", "dist"))
+    ic = os.path.join(REACT_DASHBOARD_DIR, "icons.svg")
+    if os.path.exists(ic):
+        return FileResponse(ic)
+    # fallback to old dashboard if not present
+    old_ic = os.path.join(DASHBOARD_DIR, "icons.svg")
+    if os.path.exists(old_ic):
+        return FileResponse(old_ic)
+    raise HTTPException(status_code=404, detail="Icons map not found")
+
 
 
 @app.get("/api/v1/dashboard/incidents")

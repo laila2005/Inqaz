@@ -1,10 +1,10 @@
 const { test, expect } = require('@playwright/test');
 
-test.describe('Inqaz Command Center Operator Dashboard — Playwright Test Suite', () => {
+test.describe('Inqaz Command Center React Operator Dashboard — Playwright Test Suite', () => {
     const baseUrl = 'http://localhost:8000';
 
     test.beforeEach(async ({ page }) => {
-        // Clear local storage and tokens before each test
+        // Clear local storage and tokens before each test to force login cards
         await page.goto(`${baseUrl}/dashboard`);
         await page.evaluate(() => localStorage.clear());
         await page.reload();
@@ -13,7 +13,7 @@ test.describe('Inqaz Command Center Operator Dashboard — Playwright Test Suite
     test('1. Should display secure login overlay when unauthenticated', async ({ page }) => {
         const overlay = page.locator('#login-overlay');
         await expect(overlay).toBeVisible();
-        await expect(page.locator('.login-card h2')).toContainText('Inqaz Command System');
+        await expect(page.locator('h1')).toContainText('National Emergency Portal');
     });
 
     test('2. Should render error alert when entering incorrect password', async ({ page }) => {
@@ -38,54 +38,39 @@ test.describe('Inqaz Command Center Operator Dashboard — Playwright Test Suite
         const wsIndicator = page.locator('#ws-indicator');
         await expect(wsIndicator).toBeVisible();
 
-        // Ensure token was saved in localStorage
+        // Ensure token was saved in localStorage under inqaz_token
         const token = await page.evaluate(() => localStorage.getItem('inqaz_token'));
         expect(token).not.toBeNull();
     });
 
-    test('4. Should support tab clicks and navigate between panels', async ({ page }) => {
+    test('4. Should display Cairo LTR layouts and support lang switch toggles', async ({ page }) => {
         // Authenticate
         await page.fill('#login-user', 'admin');
         await page.fill('#login-pass', 'Inqaz2026!');
         await page.click('button[type="submit"]');
 
-        // Click Map tab
-        await page.click('.menu-item[data-tab="tab-map"]');
-        const activeTab = page.locator('.menu-item.active');
-        await expect(activeTab).toBeVisible();
-        await expect(page.locator('#tab-map')).toHaveClass(/active/);
+        // By default language should be English
+        await expect(page.locator('aside h2')).toContainText('Inqaz Dispatcher');
 
-        // Click Analytics tab
-        await page.click('.menu-item[data-tab="tab-analytics"]');
-        await expect(page.locator('#tab-analytics')).toHaveClass(/active/);
-        await expect(page.locator('#chart-type')).toBeAttached();
+        // Click Arabic language switch button in the sidebar
+        await page.click('aside button:has-text("تفعيل اللغة العربية")');
+
+        // Language should transition to Arabic
+        await expect(page.locator('aside h2')).toContainText('مراقب إنقاذ');
     });
 
-    test('5. Should open modal on incident row click and display quick resolution note controls', async ({ page }) => {
+    test('5. Should render React Cairo Operations Grid with key widgets', async ({ page }) => {
         // Authenticate
         await page.fill('#login-user', 'admin');
         await page.fill('#login-pass', 'Inqaz2026!');
         await page.click('button[type="submit"]');
 
-        // Wait for incidents list to render
-        await page.waitForSelector('#incidents-tbody');
+        // Verify Sidebar, Analytics Grid, and Incidents container panel are mounted simultaneously
+        await expect(page.locator('aside')).toBeVisible();
+        await expect(page.locator('.grid.grid-cols-1').first()).toBeVisible(); // Analytics grid
         
-        // Locate first clickable incident row
-        const firstRow = page.locator('#incidents-tbody tr.clickable').first();
-        if (await firstRow.count() > 0) {
-            await firstRow.click();
-
-            // Verify detail modal opened
-            const modalOverlay = page.locator('#modal-overlay');
-            await expect(modalOverlay).toHaveClass(/open/);
-
-            // Verify resolution actions exist
-            await expect(page.locator('.detail-actions')).toBeVisible();
-            await expect(page.locator('#notes-input')).toBeVisible();
-
-            // Click Close button
-            await page.click('.modal-close');
-            await expect(modalOverlay).not.toHaveClass(/open/);
-        }
+        // Assert on the incidents widget container (which renders empty state or live table)
+        await expect(page.locator('.glass-panel').last()).toBeVisible();
     });
 });
+

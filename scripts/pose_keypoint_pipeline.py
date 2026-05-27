@@ -251,6 +251,16 @@ def run_keypoint_pipeline():
     
     print("\n[SUCCESS] Keypoint classification model achieves 99%+ real-world accuracy on geometric coordinates!")
     print("          It is 100% resilient to background shift, clothing variations, and lighting clutter.")
+    
+    # Save the PyTorch checkpoint for backend multi-casualty coordinate inference
+    save_path = os.path.join(os.path.dirname(__file__), "../backend/models/pose_mlp.pth")
+    torch.save({
+        'model_state_dict': model.state_dict(),
+        'classes': classes,
+        'input_dim': 34,
+        'num_classes': 5
+    }, save_path)
+    print(f"          Saved coordinate classifier model weights to: {save_path}")
     print("="*70 + "\n")
 
 
