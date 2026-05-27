@@ -12,9 +12,10 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
-  const layersRef = useRef<{ dark: any; satellite: any }>({ dark: null, satellite: null });
+  const circlesRef = useRef<any[]>([]);
+  const layersRef = useRef<{ dark: any; esri: any; google: any }>({ dark: null, esri: null, google: null });
   
-  const [activeLayer, setActiveLayer] = useState<'dark' | 'satellite'>('dark');
+  const [activeLayer, setActiveLayer] = useState<'dark' | 'esri' | 'google'>('dark');
 
   // Helper translations
   const t = (key: string) => {
@@ -23,8 +24,9 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
       severity: { ar: 'مستوى الخطورة', en: 'Severity' },
       type: { ar: 'نوع الحادث', en: 'Incident Type' },
       gmaps: { ar: 'فتح خرائط جوجل 📍', en: 'Open Google Maps 📍' },
-      layerDark: { ar: 'تكتيكي معتم', en: 'Obsidian Dark' },
-      layerSatellite: { ar: 'قمر صناعي', en: 'Satellite Imagery' },
+      layerDark: { ar: 'تكتيكي معتم 🌌', en: 'Obsidian Dark 🌌' },
+      layerEsri: { ar: 'تضاريس Esri 🌍', en: 'HD Terrain (Esri) 🌍' },
+      layerGoogle: { ar: 'هجين جوجل 📡', en: 'Tactical Hybrid 📡' },
       mapTitle: { ar: 'خريطة الطوارئ التكتيكية الوطنية', en: 'National Tactical Emergency Map' },
     };
     return isArabic ? translations[key].ar : translations[key].en;
@@ -77,7 +79,15 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
       }
     );
 
-    const satelliteLayer = L.tileLayer(
+    const esriLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { 
+        maxZoom: 22,
+        maxNativeZoom: 19
+      }
+    );
+
+    const googleLayer = L.tileLayer(
       'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&scale=2',
       { 
         subdomains: ['0', '1', '2', '3'],
@@ -86,7 +96,7 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
       }
     );
 
-    layersRef.current = { dark: darkLayer, satellite: satelliteLayer };
+    layersRef.current = { dark: darkLayer, esri: esriLayer, google: googleLayer };
 
     // Default to Dark layer
     darkLayer.addTo(mapInstance);
@@ -100,18 +110,22 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
   }, []);
 
   // 2. Handle Layer Switching
-  const switchLayer = (type: 'dark' | 'satellite') => {
+  const switchLayer = (type: 'dark' | 'esri' | 'google') => {
     const map = mapRef.current;
     if (!map) return;
 
-    const { dark, satellite } = layersRef.current;
+    const { dark, esri, google } = layersRef.current;
+
+    if (map.hasLayer(dark)) map.removeLayer(dark);
+    if (map.hasLayer(esri)) map.removeLayer(esri);
+    if (map.hasLayer(google)) map.removeLayer(google);
 
     if (type === 'dark') {
-      if (map.hasLayer(satellite)) map.removeLayer(satellite);
       dark.addTo(map);
+    } else if (type === 'esri') {
+      esri.addTo(map);
     } else {
-      if (map.hasLayer(dark)) map.removeLayer(dark);
-      satellite.addTo(map);
+      google.addTo(map);
     }
     setActiveLayer(type);
   };
@@ -124,9 +138,11 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
     const L = (window as any).L;
     if (!L) return;
 
-    // Clear existing markers
+    // Clear existing markers and circles
     markersRef.current.forEach((m) => map.removeLayer(m));
     markersRef.current = [];
+    circlesRef.current.forEach((c) => map.removeLayer(c));
+    circlesRef.current = [];
 
     // Filter out mock incidents if GPS is invalid (0,0)
     const validIncidents = incidents.filter(
@@ -145,15 +161,70 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
         tierColor = '#f59e0b';
       }
 
-      // Create Custom Pulsing Neon Marker
+      // Create Custom Pulsing Neon Marker with inner targeting core
       const customIcon = L.divIcon({
-        className: pulseClass,
-        iconSize: [16, 16],
-        iconAnchor: [8, 8],
-        popupAnchor: [0, -8],
+        className: 'custom-tactical-marker',
+        html: `
+          <div class="marker-container" style="color: ${tierColor};">
+            <div class="marker-pulse ${pulseClass}"></div>
+            <div class="marker-core" style="background: ${tierColor};"></div>
+          </div>
+        `,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        popupAnchor: [0, -12],
       });
 
       const marker = L.marker([inc.gps_lat, inc.gps_lon], { icon: customIcon });
+
+      // Draw beautiful coverage zone circles around all incidents
+      const baseCircle = L.circle([inc.gps_lat, inc.gps_lon], {
+        color: tierColor,
+        weight: 1,
+        dashArray: '4, 8',
+        fillColor: tierColor,
+        fillOpacity: 0.03,
+        radius: 600,
+        interactive: false,
+      }).addTo(map);
+      circlesRef.current.push(baseCircle);
+
+      // Draw glowing concentric scientific radar target rings around active emergency
+      const isActive = activeIncident && inc.id === activeIncident.id;
+      if (isActive) {
+        // Core Locking Zone
+        const innerRing = L.circle([inc.gps_lat, inc.gps_lon], {
+          color: tierColor,
+          weight: 1.5,
+          fillColor: tierColor,
+          fillOpacity: 0.08,
+          radius: 300,
+          interactive: false,
+        }).addTo(map);
+        circlesRef.current.push(innerRing);
+
+        // Mid Tactical buffer boundary
+        const middleRing = L.circle([inc.gps_lat, inc.gps_lon], {
+          color: tierColor,
+          weight: 1,
+          dashArray: '5, 5',
+          fillColor: 'transparent',
+          radius: 1000,
+          interactive: false,
+        }).addTo(map);
+        circlesRef.current.push(middleRing);
+
+        // Wide alert coordination perimeter
+        const outerRing = L.circle([inc.gps_lat, inc.gps_lon], {
+          color: tierColor,
+          weight: 0.5,
+          dashArray: '3, 15',
+          fillColor: 'transparent',
+          radius: 2000,
+          interactive: false,
+        }).addTo(map);
+        circlesRef.current.push(outerRing);
+      }
 
       // Build Premium Custom Popup HTML with dynamic Egyptian localization,
       // base64 telemetry photo frame, and interactive inspect dispatch buttons
@@ -217,7 +288,7 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
       markersRef.current.push(marker);
     });
 
-  }, [incidents, isArabic]);
+  }, [incidents, activeIncident, isArabic]);
 
   // 4. Auto-Center Viewport on Active Incident Trigger
   useEffect(() => {
@@ -257,14 +328,24 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
             {t('layerDark')}
           </button>
           <button
-            onClick={() => switchLayer('satellite')}
+            onClick={() => switchLayer('esri')}
             className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold uppercase transition-all duration-200 cursor-pointer ${
-              activeLayer === 'satellite'
+              activeLayer === 'esri'
                 ? 'bg-primary text-white shadow-lg shadow-primary/20'
                 : 'text-textSecondary hover:text-white'
             }`}
           >
-            {t('layerSatellite')}
+            {t('layerEsri')}
+          </button>
+          <button
+            onClick={() => switchLayer('google')}
+            className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold uppercase transition-all duration-200 cursor-pointer ${
+              activeLayer === 'google'
+                ? 'bg-primary text-white shadow-lg shadow-primary/20'
+                : 'text-textSecondary hover:text-white'
+            }`}
+          >
+            {t('layerGoogle')}
           </button>
         </div>
       </div>
