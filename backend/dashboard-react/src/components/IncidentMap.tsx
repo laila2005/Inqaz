@@ -78,10 +78,11 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
     );
 
     const satelliteLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&scale=2',
       { 
+        subdomains: ['0', '1', '2', '3'],
         maxZoom: 22,
-        maxNativeZoom: 19
+        maxNativeZoom: 20
       }
     );
 
