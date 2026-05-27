@@ -5,6 +5,7 @@ import { Login } from './components/Login';
 import { Sidebar } from './components/Sidebar';
 import { AnalyticsGrid } from './components/AnalyticsGrid';
 import { IncidentTable } from './components/IncidentTable';
+import { IncidentMap } from './components/IncidentMap';
 import { IncidentDetailModal } from './components/IncidentDetailModal';
 import { Clock } from 'lucide-react';
 
@@ -112,9 +113,19 @@ function App() {
         {/* Live analytics status grid */}
         <AnalyticsGrid isArabic={isArabic} />
 
-        {/* Live scrolling list table feed */}
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <IncidentTable isArabic={isArabic} filterType={filterType} />
+        {/* Main Content Grid: Map + Table Split Panel */}
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6 overflow-hidden">
+          {/* Tactical Map Container Card */}
+          <div className="lg:col-span-7 bg-[#11131c]/40 border border-borderGlass rounded-3xl overflow-hidden flex flex-col h-full relative shadow-lg shadow-black/40">
+            <IncidentMap isArabic={isArabic} />
+          </div>
+
+          {/* Incident scrolling table feed Card */}
+          <div className="lg:col-span-5 bg-[#11131c]/40 border border-borderGlass rounded-3xl overflow-hidden flex flex-col h-full shadow-lg shadow-black/40">
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <IncidentTable isArabic={isArabic} filterType={filterType} />
+            </div>
+          </div>
         </div>
       </main>
 

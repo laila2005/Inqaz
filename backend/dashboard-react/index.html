@@ -5,6 +5,70 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>إنقاذ — مركز إدارة الأزمات والعمليات الأمنية | Inqaz Operations Command Center</title>
+    <!-- Leaflet mapping CDNs -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+      /* Pulse animations for tactical Leaflet markers */
+      .pulse-marker-red {
+        background: #ef4444 !important;
+        border: 2px solid #ffffff !important;
+        border-radius: 50% !important;
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+        animation: pulse-red 1.5s infinite;
+      }
+      .pulse-marker-yellow {
+        background: #f59e0b !important;
+        border: 2px solid #ffffff !important;
+        border-radius: 50% !important;
+        box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+        animation: pulse-yellow 1.5s infinite;
+      }
+      .pulse-marker-green {
+        background: #10b981 !important;
+        border: 2px solid #ffffff !important;
+        border-radius: 50% !important;
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+        animation: pulse-green 1.5s infinite;
+      }
+      @keyframes pulse-red {
+        0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.8); }
+        70% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+      }
+      @keyframes pulse-yellow {
+        0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.8); }
+        70% { box-shadow: 0 0 0 11px rgba(245, 158, 11, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+      }
+      @keyframes pulse-green {
+        0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.8); }
+        70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+      }
+      /* Dark Theme Leaflet Popups */
+      .leaflet-popup-content-wrapper {
+        background: #12131c !important;
+        color: #f3f4f6 !important;
+        border: 1px solid rgba(255, 255, 255, 0.15) !important;
+        border-radius: 18px !important;
+        padding: 0px !important;
+        font-family: 'Cairo', 'Inter', sans-serif !important;
+        box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.6) !important;
+        overflow: hidden !important;
+      }
+      .leaflet-popup-content {
+        margin: 0px !important;
+        width: 250px !important;
+      }
+      .leaflet-popup-tip {
+        background: #12131c !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      }
+      .leaflet-container {
+        font-family: inherit !important;
+      }
+    </style>
   </head>
   <body class="bg-[#0a0a0c]">
     <div id="root"></div>
