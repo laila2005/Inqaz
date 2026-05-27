@@ -58,6 +58,7 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
     const mapInstance = L.map(mapContainerRef.current, {
       center: initialCenter,
       zoom: initialZoom,
+      maxZoom: 22, // Allow zooming in ultra close!
       zoomControl: false, // Customized position below
       attributionControl: false,
     });
@@ -67,15 +68,21 @@ export const IncidentMap: React.FC<IncidentMapProps> = ({ isArabic }) => {
     // Add standard Zoom control to the bottom right
     L.control.zoom({ position: 'bottomright' }).addTo(mapInstance);
 
-    // Initialize Tile Layers
+    // Initialize Tile Layers with upscale support for ultra zoom
     const darkLayer = L.tileLayer(
       'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-      { maxZoom: 20 }
+      { 
+        maxZoom: 22,
+        maxNativeZoom: 20
+      }
     );
 
     const satelliteLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19 }
+      { 
+        maxZoom: 22,
+        maxNativeZoom: 19
+      }
     );
 
     layersRef.current = { dark: darkLayer, satellite: satelliteLayer };
