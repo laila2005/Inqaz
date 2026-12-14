@@ -4,7 +4,8 @@
 [![Backend: FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![Mobile: Flutter](https://img.shields.io/badge/Mobile-Flutter_3.x-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
 [![Status: Prototype](https://img.shields.io/badge/Status-Prototype_%2F_Simulation-orange?style=flat-square)](#6-honest-status)
-[![License: none specified](https://img.shields.io/badge/License-not_specified-lightgrey?style=flat-square)](#6-honest-status)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
+[![CI](https://github.com/laila2005/Inqaz/actions/workflows/ci.yml/badge.svg)](https://github.com/laila2005/Inqaz/actions/workflows/ci.yml)
 
 **One-line pitch:** a prototype that classifies highway-incident photos with computer vision (fire / flood / collapsed building / traffic accident / normal, plus person posture) and shows the result, with a *simulated* dispatch plan, on an operator dashboard and a Flutter app.
 
@@ -176,7 +177,7 @@ The tiers are the thresholds used by the dashboard; scene severities come from a
 - **Simulated or placeholder:** emergency dispatch (`simulation_mode=True`), BLE mesh, on-device TFLite models (placeholder files), `speed_drop` in the OpenCV analyser, the offline "mock dispatch" shown by the driver screen when the server is unreachable.
 - **Model numbers (unverified here):** 94.3% (scene) and 88.4% (posture) are quoted from `docs/DATASETS.md` and commit messages. No evaluation output or notebook is committed, so I could not verify them. They are validation-split figures on public datasets, not real-world accuracy.
 - **Datasets:** AIDER (Hugging Face) and Silhouettes for Human Posture Recognition (Kaggle). Both public; nothing is vendored. No private data found in the repo. `screenshot*.png` are emulator screenshots of the app.
-- **License:** no `LICENSE` file exists, so no licence is granted by default. The earlier "Proprietary" badge pointed at a missing file.
+- **License:** MIT, see [`LICENSE`](LICENSE).
 - **Affiliation:** not affiliated with, endorsed by, or built for the Egyptian Ministry of Interior (an earlier footer implied this; the repo contains no evidence of it). The `moi_integration` folder name only reflects intended direction.
 
 ## 7. What it cannot do (yet)
