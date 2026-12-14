@@ -26,7 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, timedelta
 import base64
@@ -108,7 +108,8 @@ class FramePayload(BaseModel):
 
 
 class MultiFramePayload(BaseModel):
-    images_base64: list[str]
+    # Capped so one request cannot make the server decode an unbounded number of images
+    images_base64: list[str] = Field(min_length=1, max_length=30)
     gps_lat: float = 30.0444
     gps_lon: float = 31.2357
 
@@ -370,7 +371,7 @@ def analyze_injury_keypoints(payload: KeypointPayload, operator_name: str = Depe
 
 
 @app.post("/api/v1/analyze/crash/batch")
-def analyze_crash_batch(payload: MultiFramePayload):
+def analyze_crash_batch(payload: MultiFramePayload, operator_name: str = Depends(validate_mobile_signature)):
     """Batch Driver Mode: Analyze multiple consecutive frames at once."""
     try:
         results = []
@@ -400,7 +401,7 @@ def analyze_crash_batch(payload: MultiFramePayload):
 
 
 @app.post("/api/v1/analyze/injury/batch")
-def analyze_injury_batch(payload: MultiFramePayload):
+def analyze_injury_batch(payload: MultiFramePayload, operator_name: str = Depends(validate_mobile_signature)):
     """Batch Bystander Mode: Analyze multiple photos of an injury scene."""
     try:
         results = []
