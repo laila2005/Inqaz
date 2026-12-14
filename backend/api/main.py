@@ -563,8 +563,12 @@ async def websocket_incidents(websocket: WebSocket, token: Optional[str] = Query
         await websocket.close(code=1008)
         return
     try:
-        jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
+        await websocket.close(code=1008)
+        return
+    # Only short-lived access tokens may open the feed, not 7-day refresh tokens
+    if payload.get("type") != "access":
         await websocket.close(code=1008)
         return
 
